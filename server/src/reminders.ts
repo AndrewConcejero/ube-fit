@@ -49,7 +49,7 @@ export async function sendReminders(db: Db, send: Sender, today = manilaToday(),
   for (const { id } of due) {
     const body = reminderFor(db, id, today);
     db.prepare("UPDATE users SET reminded_on=? WHERE id=?").run(today, id); // first, so a crash can't double-send
-    if (body) sent += await pushTo(db, send, id, JSON.stringify({ title: "Splitty", body, url: "/", tag: "ube-fit-reminder" }));
+    if (body) sent += await pushTo(db, send, id, JSON.stringify({ title: "Splitty", body, url: "/fit/", tag: "ube-fit-reminder" }));
   }
   return sent;
 }

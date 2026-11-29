@@ -6,8 +6,17 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "plugins": ["expo-router"],
-    "web": { "favicon": "./assets/favicon.png", "output": "single", "bundler": "metro" },
-    "scheme": "ubefit"
+    "plugins": [
+      "expo-router"
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "bundler": "metro"
+    },
+    "scheme": "ubefit",
+    "experiments": {
+      "baseUrl": "/fit"
+    }
   }
 }

@@ -10,23 +10,34 @@ Work out, log it in a tap, and watch yourself get stronger with Splitty. Third a
 - **Progress** (`server/src/progress.ts`). Each session of an exercise boils down to one number: heaviest weight (weights), most reps in a set (bodyweight), longest hold, or pace per km / per 100 m (cardio, swim, where lower is better and the chart is flipped so up always means better). Personal bests are gold. After every save Splitty says how it compares: "+2.5 kg vs last time", "2 more reps", "18 s faster/km".
 - 27 built-in exercises across weights, bodyweight, holds, cardio and swimming (`server/src/exercises.ts`), plus your own (name + what you track).
 
+## Where it lives
+
+Ube Fit always lives under **/fit**, so it can share Ube Track's server and Railway service at no extra cost: `https://ube-track-production.up.railway.app/fit/`. Same origin, but nothing mixes:
+
+- Its own database file on the same volume (`/data/ube-fit.db`) and its own daily backups (`ube-fit-*.db`).
+- Its own service worker and manifest, scoped to `/fit/`, so it installs as its own home-screen app with its own reminders.
+- Its own sign-in token (`ubefit.token`). The theme choice (`ube.theme`) is shared with Ube Track on purpose.
+
+`server/src/web.ts` (`createFit`) is the whole app as one mountable piece: Ube Track's server does `app.route("/fit", createFit(...))`. `server/src/index.ts` does the same on its own, for local dev.
+
 ## Run it
 
 ```
 npm run setup
-DEV_LOGIN=1 npm run server     # API on :4200
-npm run app                    # Expo web on :8081
+DEV_LOGIN=1 npm run server     # http://localhost:4200/fit/ (API at /fit/api)
+npm run app                    # Expo web, http://localhost:8081/fit
 npm test                       # server tests
 npm run typecheck
 ```
 
-## Deploy (Railway, like Ube Track)
+## Deploy (inside Ube Track)
 
-One container: the server also hosts the web build (`Dockerfile`).
+Ube Track keeps a copy of this repo in its `fit/` folder and builds it into the same container.
 
-1. New Railway project `ube-fit` from this repo. Add a volume mounted at `/data` (the database lives at `/data/ube-fit.db`; without the volume every deploy wipes it).
-2. Env: `GOOGLE_CLIENT_ID` (the same one as Ube Track works; add the new Railway domain to its Authorized JavaScript origins in Google Cloud Console). Optional: `PUBLIC_URL`, `BACKUP_KEY`, `BACKUP_S3_URL` / `BACKUP_S3_KEY` / `BACKUP_S3_SECRET` (same as Ube Track), `REMINDERS=0` to switch pushes off.
-3. `MSYS_NO_PATHCONV=1 npx --yes @railway/cli up --ci`
+1. Change things here, commit.
+2. In `ube-track`: `npm run fit` (copies `../ube-fit` into `fit/`), commit, deploy Ube Track as usual.
+
+No new env vars: it reuses Ube Track's `GOOGLE_CLIENT_ID` (same site, so Google already allows it), `BACKUP_KEY` and the `/data` volume. Optional: `FIT_DB_PATH` (default `/data/ube-fit.db`).
 
 ## Shared design
 

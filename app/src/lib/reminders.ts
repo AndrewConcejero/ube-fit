@@ -37,7 +37,8 @@ export async function allowNotifications(turnOn: Topic[]) {
   }
   const perm = await Notification.requestPermission();
   if (perm !== "granted") throw new Error(BLOCKED);
-  const reg = (await navigator.serviceWorker.getRegistration()) ?? (await navigator.serviceWorker.register("/sw.js"));
+  // Ube Fit's own worker, scoped to /fit/ so it never mixes with Ube Track's on the same site
+  const reg = (await navigator.serviceWorker.getRegistration("/fit/")) ?? (await navigator.serviceWorker.register("/fit/sw.js", { scope: "/fit/" }));
   await navigator.serviceWorker.ready;
   const { publicKey } = await api<{ publicKey: string }>("/push/key");
   let sub: PushSubscription;
@@ -58,7 +59,7 @@ export const setTopics = (on: Partial<Record<Topic, boolean>> & { hour?: number 
 /** Stops every notification on every device (the switches are kept for if they come back). */
 export async function turnOffNotifications() {
   await api("/me/push", { method: "DELETE" });
-  const reg = await navigator.serviceWorker?.getRegistration();
+  const reg = await navigator.serviceWorker?.getRegistration("/fit/");
   await (await reg?.pushManager.getSubscription())?.unsubscribe().catch(() => undefined);
 }
 

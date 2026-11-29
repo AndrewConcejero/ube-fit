@@ -2,11 +2,11 @@ import { Platform } from "react-native";
 import type { Mood } from "../design/src";
 import { OfflineError, setReachable } from "./offline";
 
-/** Same origin when the server hosts the build; the API port when running `expo start` on the laptop. */
+/** Ube Fit lives under /fit (it shares Ube Track's server). Same origin in production; the API port when running `expo start` on the laptop. */
 function resolveBaseUrl() {
   if (process.env.EXPO_PUBLIC_API_URL) return process.env.EXPO_PUBLIC_API_URL;
-  if (Platform.OS === "web") return window.location.port === "8081" ? "http://localhost:4200" : window.location.origin;
-  return "http://localhost:4200";
+  if (Platform.OS === "web") return window.location.port === "8081" ? "http://localhost:4200/fit" : `${window.location.origin}/fit`;
+  return "http://localhost:4200/fit";
 }
 export const API_URL = resolveBaseUrl();
 

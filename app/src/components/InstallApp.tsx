@@ -4,7 +4,7 @@ import { Animated, Easing, Image, Platform, Pressable, Text, View } from "react-
 import { Btn, C, Modal, Sheet, Tappable, reducedMotion, s } from "../design/src";
 import { useInstall, type InstallWay } from "../lib/install";
 
-const APP = { name: "Ube Fit", icon: "/apple-touch-icon.png" };
+const APP = { name: "Ube Fit", icon: "/fit/apple-touch-icon.png" };
 
 type Step = { icon: string; text: string };
 const STEPS: Partial<Record<InstallWay, { title: string; steps: Step[]; note?: string }>> = {
