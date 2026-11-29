@@ -9,6 +9,7 @@ const STATE_TAG: Record<Week["state"], { text: string; color: string }> = {
   tight: { text: "Getting tight", color: MOOD_COLOR.worried },
   "every-day": { text: "Every day from here", color: MOOD_COLOR.sweating },
   "out-of-reach": { text: "Out of reach this week", color: MOOD_COLOR.sad },
+  "warm-up": { text: "Warm-up week", color: MOOD_COLOR.hopeful },
   "no-goal": { text: "", color: C.sub },
 };
 
@@ -52,7 +53,7 @@ export function WeekCard({ week }: { week: Week }) {
           );
         })}
       </View>
-      {week.need > 0 && (
+      {week.need > 0 && week.state !== "out-of-reach" && week.state !== "warm-up" && (
         <Text style={{ color: C.sub, fontWeight: "700", textAlign: "center" }}>
           {week.need} to go · {week.daysLeft} {week.daysLeft === 1 ? "day" : "days"} left
         </Text>

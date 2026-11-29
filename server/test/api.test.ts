@@ -35,6 +35,15 @@ test("log a week, see the goal, the streak and the progress", async () => {
   assert.deepEqual([home.week.done, home.week.goal, home.week.need, home.week.daysLeft, home.week.state], [1, 3, 2, 2, "every-day"]);
   assert.deepEqual([home.streak.weeks, home.streak.met, home.streak.total], [1, 1, 1]);
   assert.equal(home.splitty.mood, "sweating");
+  // a brand-new person starting on a Sunday: a warm-up, not a failure
+  const fresh = await call("/auth/dev-login", { email: "new@example.com" });
+  const nw = (p: string, b?: unknown, m?: string) => call(p, b, m, fresh.json.token);
+  await nw("/me", { weeklyGoal: 3, today: "2026-11-29" }, "PUT");
+  await nw("/log", { text: "run 5k 30:00", today: "2026-11-29" });
+  let h = (await nw("/home?today=2026-11-29")).json;
+  assert.deepEqual([h.week.state, h.splitty.mood], ["warm-up", "glowing"]);
+  h = (await nw("/home?today=2026-12-02")).json; // next week: the warm-up isn't a missed week
+  assert.deepEqual([h.streak.met, h.streak.total, h.week.state], [0, 0, "on-track"]);
   // typed but incomplete: comes back for the tap card
   r = await as("/log", { text: "squat 3x5", today: "2026-11-28" });
   assert.deepEqual([r.json.saved, r.json.needs.exercise, r.json.needs.missing], [null, "squat", ["weight"]]);

@@ -5,7 +5,7 @@
 import type { Db } from "./db.ts";
 import { addDays, weekday } from "./dates.ts";
 
-export type WeekState = "met" | "on-track" | "tight" | "every-day" | "out-of-reach" | "no-goal";
+export type WeekState = "met" | "on-track" | "tight" | "every-day" | "out-of-reach" | "warm-up" | "no-goal";
 export type DayState = "done" | "missed" | "today" | "ahead";
 export type Week = {
   start: string; goal: number | null; done: number; need: number; daysLeft: number; state: WeekState;
@@ -14,6 +14,12 @@ export type Week = {
 export type Streak = { weeks: number; best: number; met: number; total: number; history: { start: string; done: number; goal: number; met: boolean }[] };
 
 export const weekStart = (d: string) => addDays(d, -((weekday(d) + 6) % 7));
+
+/** Starting mid-week with the goal already out of reach isn't a failure: the first week is a warm-up. */
+export function warmUp(week: Week, firstWorkout: string | undefined): Week {
+  const first = firstWorkout ? weekStart(firstWorkout) : week.start;
+  return week.state === "out-of-reach" && first >= week.start ? { ...week, state: "warm-up" } : week;
+}
 
 /** Days with any set, from `from` on. */
 export function workoutDays(db: Db, userId: string, from = "0000-00-00"): Set<string> {
@@ -62,8 +68,9 @@ export function streakOf(db: Db, userId: string, today: string, days = workoutDa
     for (let i = 0; i < 7; i++) if (days.has(addDays(w, i))) done++;
     history.push({ start: w, done, goal, met: goal > 0 && done >= goal });
   }
-  // the week in progress only counts once it's met: an unfinished week hasn't failed yet
-  const judged = history.filter((h) => h.start < thisWeek || h.met);
+  // the week in progress only counts once it's met: an unfinished week hasn't failed yet.
+  // The very first week is a warm-up (people start mid-week): it counts if met, never as a miss.
+  const judged = history.filter((h, i) => (h.start < thisWeek && i > 0) || h.met);
   let weeks = 0;
   for (let i = judged.length - 1; i >= 0 && judged[i].met; i--) weeks++;
   let best = 0;

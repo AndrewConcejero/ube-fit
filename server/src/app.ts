@@ -8,7 +8,7 @@ import { parseLine, type Known, type ParsedSet } from "./parser.ts";
 import { lowerIsBetter, nextTarget, sessionsOf, setLabel, versus, type Session, type SetRow } from "./progress.ts";
 import { TOPICS, TOPIC_COLUMN, vapidKeys, type Topic } from "./reminders.ts";
 import { homeLine, savedLine } from "./voice.ts";
-import { goalFor, setGoal, streakOf, weekOf, weekStart, workoutDays } from "./week.ts";
+import { goalFor, setGoal, streakOf, warmUp, weekOf, weekStart, workoutDays } from "./week.ts";
 
 export type AppOptions = { db: Db; googleClientId?: string | null; googleKeys?: KeySource; devLogin?: boolean };
 type User = { id: string; email: string; name: string; picture: string | null; weekly_goal: number | null; remind_hour: number; notif_headsup: number; notif_daily: number; created_at: number };
@@ -228,7 +228,7 @@ export function createApp(opts: AppOptions) {
     const u = c.get("user");
     const today = validDay(c.req.query("today"));
     const days = workoutDays(db, u.id);
-    const week = weekOf(days, goalFor(db, u.id, weekStart(today)) ?? u.weekly_goal, today);
+    const week = warmUp(weekOf(days, goalFor(db, u.id, weekStart(today)) ?? u.weekly_goal, today), [...days].sort()[0]);
     const streak = streakOf(db, u.id, today, days);
     const splitty = homeLine(week, streak, days.has(today), u.id + today);
     const all = exercisesFor(u.id);
