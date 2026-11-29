@@ -1,1 +1,44 @@
-# ube-fit
+# Ube Fit
+
+Work out, log it in a tap, and watch yourself get stronger with Splitty. Third app in the Ube family, after Ube Track and Ube Split: same stack, same shared design (Splitty, Baloo 2, palette, dark mode), same Google sign-in.
+
+## What it does
+
+- **Weekly goal + weekly streak** (`server/src/week.ts`). Weeks run Monday to Sunday; any day with a set is a workout day. Home shows "2 of 3", the seven days, and how tight it is: on track, getting tight (one rest day left), every day from here, or out of reach. The streak is weeks in a row the goal was met, plus the record ("goal met 7 of 8 weeks"). Changing the goal only applies from that week on (`goal_weeks`), so past weeks keep their verdict.
+- **Reminders** (`server/src/reminders.ts`). At the hour each person picks (Manila time), at most once a day, never on a day they already worked out. Heads-up (on by default): only when the week is tight, e.g. "Only 2 days left and 2 workouts to go. Still on for 3? Your 4-week streak is riding on it 🔥". Every-day nudge (off by default). Web push, same as Ube Track; iPhone needs the app on the home screen first.
+- **Logging, tap first** (`app/src/components/LogSheet.tsx`). Pick an exercise (recent ones first), last time's numbers are pre-filled with a small step up suggested ("🎯 Try 62.5 kg × 8"), adjust with big + / − buttons, save. Or type a line: `bench 60kg 3x8`, `squat 3x5 @ 100`, `pushups 3x20`, `plank 1:30`, `ran 5k 28:30`, `swim 20 laps 15 min`, `yesterday deadlift 140kg 5 reps`. If a typed line is missing something, the tap card opens with what was understood (`server/src/parser.ts`).
+- **Progress** (`server/src/progress.ts`). Each session of an exercise boils down to one number: heaviest weight (weights), most reps in a set (bodyweight), longest hold, or pace per km / per 100 m (cardio, swim, where lower is better and the chart is flipped so up always means better). Personal bests are gold. After every save Splitty says how it compares: "+2.5 kg vs last time", "2 more reps", "18 s faster/km".
+- 27 built-in exercises across weights, bodyweight, holds, cardio and swimming (`server/src/exercises.ts`), plus your own (name + what you track).
+
+## Where it lives
+
+Ube Fit always lives under **/fit**, so it can share Ube Track's server and Railway service at no extra cost: `https://ube-track-production.up.railway.app/fit/`. Same origin, but nothing mixes:
+
+- Its own database file on the same volume (`/data/ube-fit.db`) and its own daily backups (`ube-fit-*.db`).
+- Its own service worker and manifest, scoped to `/fit/`, so it installs as its own home-screen app with its own reminders.
+- Its own sign-in token (`ubefit.token`). The theme choice (`ube.theme`) is shared with Ube Track on purpose.
+
+`server/src/web.ts` (`createFit`) is the whole app as one mountable piece: Ube Track's server does `app.route("/fit", createFit(...))`. `server/src/index.ts` does the same on its own, for local dev.
+
+## Run it
+
+```
+npm run setup
+DEV_LOGIN=1 npm run server     # http://localhost:4200/fit/ (API at /fit/api)
+npm run app                    # Expo web, http://localhost:8081/fit
+npm test                       # server tests
+npm run typecheck
+```
+
+## Deploy (inside Ube Track)
+
+Ube Track keeps a copy of this repo in its `fit/` folder and builds it into the same container.
+
+1. Change things here, commit.
+2. In `ube-track`: `npm run fit` (copies `../ube-fit` into `fit/`), commit, deploy Ube Track as usual.
+
+No new env vars: it reuses Ube Track's `GOOGLE_CLIENT_ID` (same site, so Google already allows it), `BACKUP_KEY` and the `/data` volume. Optional: `FIT_DB_PATH` (default `/data/ube-fit.db`).
+
+## Shared design
+
+`app/src/design/` is the vendored copy of ube-design, same as the other two apps. Sync with `npm run design -- sync`.
