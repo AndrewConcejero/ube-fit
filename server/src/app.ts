@@ -7,8 +7,8 @@ import { googleKeys, verifyGoogleIdToken, type KeySource } from "./google.ts";
 import { parseLine, type Known, type ParsedSet } from "./parser.ts";
 import { lowerIsBetter, nextTarget, sessionsOf, setLabel, versus, type Session, type SetRow } from "./progress.ts";
 import { TOPICS, TOPIC_COLUMN, vapidKeys, type Topic } from "./reminders.ts";
-import { homeLine, savedLine } from "./voice.ts";
-import { goalFor, setGoal, streakOf, warmUp, weekOf, weekStart, workoutDays } from "./week.ts";
+import { goalMetLine, homeLine, quipsFor, savedLine } from "./voice.ts";
+import { formOf, goalFor, setGoal, streakOf, warmUp, weekOf, weekStart, workoutDays } from "./week.ts";
 
 export type AppOptions = { db: Db; googleClientId?: string | null; googleKeys?: KeySource; devLogin?: boolean };
 type User = { id: string; email: string; name: string; picture: string | null; weekly_goal: number | null; remind_hour: number; notif_headsup: number; notif_daily: number; created_at: number };
@@ -187,11 +187,16 @@ export function createApp(opts: AppOptions) {
     const prBefore = before.find((s) => s.date === date)?.pr ?? false;
     const bestBefore = before.filter((s) => s.date !== date);
     const pr = bestBefore.length > 0 && today.pr && !prBefore;
-    const week = weekOf(workoutDays(db, u.id), goal, date);
+    const days = workoutDays(db, u.id);
+    const week = weekOf(days, goal, date);
+    const justMet = !metBefore && week.state === "met";
+    // first time with this exercise: null; otherwise whether it beat last time, and whether it matched exactly
+    const up = last ? (vs?.up ?? false) : null;
+    const line = justMet ? goalMetLine(streakOf(db, u.id, date, days).weeks, ids[0]) : savedLine(pr, up, ids[0], !!vs?.text.startsWith("Same"));
     return {
       ids, exercise: { id: ex.id, name: ex.name, emoji: ex.emoji }, date, label: `${clean.length > 1 ? `${clean.length} sets of ` : ""}${setLabel(ex.kind, clean[0])}`,
-      pr, vs: vs?.text ?? null, up: vs?.up ?? null, line: savedLine(pr, vs?.up ?? null, ids[0]),
-      week: { done: week.done, goal: week.goal, justMet: !metBefore && week.state === "met" },
+      pr, vs: vs?.text ?? null, up: vs?.up ?? null, line,
+      week: { done: week.done, goal: week.goal, justMet },
     };
   };
 
@@ -230,7 +235,8 @@ export function createApp(opts: AppOptions) {
     const days = workoutDays(db, u.id);
     const week = warmUp(weekOf(days, goalFor(db, u.id, weekStart(today)) ?? u.weekly_goal, today), [...days].sort()[0]);
     const streak = streakOf(db, u.id, today, days);
-    const splitty = homeLine(week, streak, days.has(today), u.id + today);
+    const shape = formOf(streak, week);
+    const splitty = { ...homeLine(week, streak, days.has(today), u.id + today, shape.form), ...shape, quips: quipsFor(shape.form, u.id + today) };
     const all = exercisesFor(u.id);
     const exOf = new Map(all.map((e) => [e.id, e]));
     const recentRows = db.prepare("SELECT * FROM sets WHERE user_id=? AND date>=? ORDER BY date DESC, created_at").all(u.id, addDays(today, -13)) as SetRow[];

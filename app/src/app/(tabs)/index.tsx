@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
-import { Btn, C, Card, H, Loading, Splitty, Tappable, s, useWide } from "../../design/src";
+import { Btn, C, Card, Chip, H, Loading, Splitty, Tappable, haptic, s, useWide } from "../../design/src";
+import { FitSplitty } from "../../components/FitSplitty";
 import { GoalPicker, StreakCard, WeekCard } from "../../components/WeekCards";
 import { api, type Home } from "../../lib/api";
 import { dayLabel, shortDate, today } from "../../lib/format";
@@ -12,6 +13,9 @@ export default function HomeScreen() {
   const log = useLog();
   const { data, error, reload } = useLoad<Home>(`/home?today=${today()}`);
   const wide = useWide();
+  // tap Splitty: a quip, and a little hop. -1 is his line about the week.
+  const [quip, setQuip] = useState(-1);
+  const [hops, setHops] = useState(0);
   useEffect(() => {
     if (log.version) reload();
   }, [log.version]);
@@ -24,15 +28,24 @@ export default function HomeScreen() {
   const left = (
     <>
       {/* Splitty says how the week is going */}
-      <View style={[s.row, { gap: 12, alignItems: "center" }]}>
-        <Splitty mood={data.splitty.mood} size={wide ? 140 : 110} bump={log.version} />
+      <View style={[s.row, { gap: 8, alignItems: "center" }]}>
+        <Tappable label="Splitty. Tap for a quip." onPress={() => {
+          haptic();
+          setHops((h) => h + 1);
+          setQuip((q) => (q + 1) % (data.splitty.quips.length + 1 || 1));
+        }} style={{ alignItems: "center", gap: 4 }}>
+          <FitSplitty form={data.splitty.form} size={wide ? 140 : 104} bump={log.version + hops} sweat={["tight", "every-day"].includes(data.week.state) && ["fresh", "toned", "buff", "jacked", "legend"].includes(data.splitty.form)} />
+          {data.splitty.label ? <Chip label={data.splitty.label} color={["sad", "crying", "frail", "skeleton", "dusting", "ghost"].includes(data.splitty.form) ? C.sub : C.link} style={{ alignSelf: "center" }} /> : null}
+        </Tappable>
         <View style={{ flex: 1, backgroundColor: C.tint, borderRadius: 20, borderTopLeftRadius: 6, padding: 14 }}>
-          <Text style={{ color: C.ink, fontWeight: "800", fontSize: 16, lineHeight: 22 }}>{data.splitty.line}</Text>
+          <Text accessibilityLiveRegion="polite" style={{ color: C.ink, fontWeight: "800", fontSize: 16, lineHeight: 22 }}>
+            {quip >= 0 && quip < data.splitty.quips.length ? data.splitty.quips[quip] : data.splitty.line}
+          </Text>
         </View>
       </View>
       {data.week.goal ? <WeekCard week={data.week} /> : <GoalPicker onPick={setGoal} />}
       {data.week.goal && <Btn label={data.week.days.find((d) => d.date === data.today)?.state === "done" ? "＋ Log more" : "💪 Log a workout"} onPress={() => log.show()} />}
-      <StreakCard streak={data.streak} />
+      <StreakCard streak={data.streak} next={data.splitty.next} />
     </>
   );
 

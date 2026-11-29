@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { EXERCISES } from "../src/exercises.ts";
 import { parseLine } from "../src/parser.ts";
 import { nextTarget, sessionsOf, versus, type SetRow } from "../src/progress.ts";
-import { weekOf, weekStart } from "../src/week.ts";
+import { formOf, weekOf, weekStart, type Streak } from "../src/week.ts";
 import { headsUp } from "../src/voice.ts";
+import * as voice from "../src/voice.ts";
 
 const p = (t: string) => {
   const r = parseLine(t, EXERCISES);
@@ -67,7 +68,39 @@ test("week: how tight it is, Monday to Sunday", () => {
   assert.equal(weekOf(days, 4, "2026-11-29").state, "out-of-reach");
   assert.equal(weekOf(days, 2, "2026-11-29").state, "met");
   const w = weekOf(days, 4, "2026-11-28");
-  assert.match(headsUp(w, { weeks: 3, best: 3, met: 3, total: 3, history: [] }, "x")!, /2 days.*2 workouts|2 workouts.*2 days/);
-  assert.match(headsUp(w, { weeks: 3, best: 3, met: 3, total: 3, history: [] }, "x")!, /3 weeks streak/);
-  assert.equal(headsUp(weekOf(days, 4, "2026-11-26"), { weeks: 0, best: 0, met: 0, total: 0, history: [] }, "x"), null);
+  assert.match(headsUp(w, { weeks: 3, best: 3, met: 3, total: 3, missed: 0, history: [] }, "x")!, /2 days.*2 workouts|2 workouts.*2 days/);
+  assert.match(headsUp(w, { weeks: 3, best: 3, met: 3, total: 3, missed: 0, history: [] }, "x")!, /3-week streak|3 weeks|muscles/);
+  assert.equal(headsUp(weekOf(days, 4, "2026-11-26"), { weeks: 0, best: 0, met: 0, total: 0, missed: 0, history: [] }, "x"), null);
+});
+
+test("Splitty's shape: buffer with each week in a row, wasting away with each week missed", () => {
+  const st = (weeks: number, missed: number): Streak => ({ weeks, best: weeks, met: weeks, total: weeks + missed, missed, history: [] });
+  const w = weekOf(new Set(), 3, "2026-11-25");
+  assert.deepEqual([1, 2, 4, 8, 12, 30].map((n) => formOf(st(n, 0), w).form), ["fresh", "toned", "buff", "jacked", "legend", "legend"]);
+  assert.equal(formOf(st(5, 0), w).next, "Next for Splitty: Jacked at 8 weeks in a row");
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map((n) => formOf(st(0, n), w).form), ["plain", "sad", "crying", "frail", "skeleton", "dusting", "ghost"]);
+  // each workout this week heals one step
+  const twoDone = weekOf(new Set(["2026-11-23", "2026-11-24"]), 3, "2026-11-25");
+  assert.equal(formOf(st(0, 4), twoDone).form, "crying");
+});
+
+test("every line fills in cleanly, in every state", () => {
+  const { homeLine, headsUp, dailyNudge, comeback, quipsFor } = voice;
+  const forms = ["plain", "fresh", "toned", "buff", "jacked", "legend", "sad", "crying", "frail", "skeleton", "dusting", "ghost"] as const;
+  const out: string[] = [];
+  for (const today of ["2026-11-23", "2026-11-25", "2026-11-27", "2026-11-28", "2026-11-29"])
+    for (const done of [[], ["2026-11-23"], ["2026-11-23", "2026-11-24", "2026-11-25"]])
+      for (const weeks of [0, 1, 3, 13])
+        for (let i = 0; i < 16; i++) {
+          const w = weekOf(new Set(done.filter((d) => d <= today)), 3, today);
+          const st = { weeks, best: weeks, met: weeks, total: weeks, missed: 0, history: [] };
+          const seed = `s${i}`;
+          for (const f of forms) out.push(homeLine(w, st, i % 2 === 0, seed, f).line, comeback(f, seed) ?? "", ...quipsFor(f, seed));
+          out.push(headsUp(w, st, seed) ?? "", dailyNudge(w, seed) ?? "");
+        }
+  for (const l of out) {
+    assert.doesNotMatch(l, /[{}]|undefined|NaN|—/, l);
+    assert.doesNotMatch(l, /\b1 (workouts|days|weeks)\b|-week (of|in a row)/, l);
+  }
+  assert.ok(new Set(out).size > 150, `only ${new Set(out).size} different lines`);
 });

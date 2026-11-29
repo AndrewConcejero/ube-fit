@@ -59,7 +59,9 @@ export type WeekState = "met" | "on-track" | "tight" | "every-day" | "out-of-rea
 export type Week = { start: string; goal: number | null; done: number; need: number; daysLeft: number; state: WeekState; days: { date: string; state: "done" | "missed" | "today" | "ahead" }[] };
 export type Streak = { weeks: number; best: number; met: number; total: number; history: { start: string; done: number; goal: number; met: boolean }[] };
 export type Home = {
-  today: string; week: Week; streak: Streak; splitty: { mood: Mood; line: string }; totalDays: number;
+  today: string; week: Week; streak: Streak; totalDays: number;
+  /** Splitty's line, and his shape from the streak: buffer with weeks in a row, wasting away with weeks missed */
+  splitty: { mood: Mood; line: string; form: import("../components/FitSplitty").Form; label: string; next: string | null; quips: string[] };
   recent: { date: string; exercises: { id: string; name: string; emoji: string; sets: SetOut[] }[] }[];
   prs: { exercise: string; name: string; emoji: string; date: string; label: string }[];
 };

@@ -37,7 +37,7 @@ export function SavedToast() {
       <View style={[s.row, { width: "100%", maxWidth: 520, backgroundColor: C.toast, borderRadius: 20, padding: 14, gap: 12 }]}>
         <Splitty mood="glowing" size={big ? 64 : 48} bump={saved.ids.length} />
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ color: "#fff", fontWeight: "900", fontSize: 16 }}>{saved.week.justMet ? "🎉 Weekly goal met!" : saved.line}</Text>
+          <Text style={{ color: "#fff", fontWeight: "900", fontSize: 16 }}>{saved.line}</Text>
           <Text style={{ color: "#E4DEFA", fontWeight: "700" }}>{saved.exercise.emoji} {saved.exercise.name}: {saved.label}</Text>
           {saved.vs && <Text style={{ color: saved.up ? "#7BE8BE" : "#E4DEFA", fontWeight: "800" }}>{saved.up ? "▲ " : ""}{saved.vs}</Text>}
           {saved.week.justMet && saved.pr && <Text style={{ color: "#F2C766", fontWeight: "800" }}>And a new personal best 🏆</Text>}
