@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "Ube Fit",
+  "short_name": "Ube Fit",
+  "description": "Work out, log it in a tap, and watch yourself get stronger with Splitty.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F6F3FF",
+  "theme_color": "#6D3BD6",
+  "categories": ["health", "fitness"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

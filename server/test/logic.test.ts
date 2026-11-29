@@ -1,0 +1,73 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { EXERCISES } from "../src/exercises.ts";
+import { parseLine } from "../src/parser.ts";
+import { nextTarget, sessionsOf, versus, type SetRow } from "../src/progress.ts";
+import { weekOf, weekStart } from "../src/week.ts";
+import { headsUp } from "../src/voice.ts";
+
+const p = (t: string) => {
+  const r = parseLine(t, EXERCISES);
+  return { ex: r.exercise?.id ?? null, sets: r.sets, missing: r.missing, day: r.dayOffset };
+};
+
+test("weights: the usual ways people write a set", () => {
+  assert.deepEqual(p("bench 60kg 3x8"), { ex: "bench", sets: Array(3).fill({ weightKg: 60, reps: 8 }), missing: [], day: 0 });
+  assert.deepEqual(p("Bench 60 x 8").sets, [{ weightKg: 60, reps: 8 }]);
+  assert.deepEqual(p("squat 3x5 @ 100").sets, Array(3).fill({ weightKg: 100, reps: 5 }));
+  assert.deepEqual(p("deadlift 140kg 5 reps").sets, [{ weightKg: 140, reps: 5 }]);
+  assert.deepEqual(p("squat 3x5 100").sets, Array(3).fill({ weightKg: 100, reps: 5 }));
+  assert.deepEqual(p("curl 12.5kg 3 x 12").sets.length, 3);
+  assert.equal(p("romanian deadlift 60kg 3x10").ex, "rdl");
+  assert.equal(p("bench 135lbs 1x5").sets[0].weightKg, 61.25);
+  assert.deepEqual(p("bench 3x8").missing, ["weight"]);
+  assert.equal(p("yesterday squat 80kg 5x5").day, -1);
+});
+
+test("bodyweight, holds, cardio, swim", () => {
+  assert.deepEqual(p("pushups 3x20").sets, Array(3).fill({ reps: 20 }));
+  assert.deepEqual(p("pull ups 12").sets, [{ reps: 12 }]);
+  assert.deepEqual(p("plank 1:30").sets, [{ seconds: 90 }]);
+  assert.deepEqual(p("plank 60s").sets, [{ seconds: 60 }]);
+  assert.deepEqual(p("plank 2 min").sets, [{ seconds: 120 }]);
+  assert.deepEqual(p("ran 5k 28:30").sets, [{ meters: 5000, seconds: 1710 }]);
+  assert.deepEqual(p("run 3.2 km in 20 min").sets, [{ meters: 3200, seconds: 1200 }]);
+  assert.deepEqual(p("jog 30m 4km").sets, [{ meters: 4000, seconds: 1800 }]);
+  assert.deepEqual(p("swim 1000m 25min").sets, [{ meters: 1000, seconds: 1500 }]);
+  assert.deepEqual(p("swim 20 laps 15:00").sets, [{ meters: 500, seconds: 900 }]);
+  assert.deepEqual(p("swim 10 laps 50m pool 12:00").sets, [{ meters: 500, seconds: 720 }]);
+  assert.deepEqual(p("run 5k").missing, ["time"]);
+  assert.equal(p("zumba 30 min").ex, null);
+});
+
+const row = (date: string, w: number | null, reps: number | null, seconds: number | null = null, meters: number | null = null): SetRow => ({ id: date + w + reps + seconds, exercise: "x", date, weight_kg: w, reps, seconds, meters, created_at: 0 });
+
+test("progress: sessions, personal bests, vs last time, next target", () => {
+  const s = sessionsOf("weights", [row("2026-11-01", 60, 8), row("2026-11-01", 60, 7), row("2026-11-04", 60, 9), row("2026-11-08", 62.5, 8), row("2026-11-11", 60, 10)]);
+  assert.deepEqual(s.map((x) => [x.label, x.pr]), [["60 kg × 8", false], ["60 kg × 9", true], ["62.5 kg × 8", true], ["60 kg × 10", false]]);
+  assert.equal(versus("weights", s[2], s[1])?.text, "+2.5 kg vs last time");
+  assert.equal(versus("weights", s[1], s[0])?.text, "1 more rep at 60 kg");
+  assert.equal(nextTarget("weights", s[3]), "Try 62.5 kg × 8");
+  assert.equal(nextTarget("weights", s[2]), "Try 62.5 kg × 9");
+
+  const runs = sessionsOf("cardio", [row("2026-11-01", null, null, 1800, 5000), row("2026-11-03", null, null, 1710, 5000)]);
+  assert.deepEqual(runs.map((r) => [r.label, r.pr]), [["6:00/km", false], ["5:42/km", true]]);
+  assert.equal(versus("cardio", runs[1], runs[0])?.text, "18 s faster/km than last time");
+  const swims = sessionsOf("swim", [row("2026-11-01", null, null, 900, 500)]);
+  assert.equal(swims[0].label, "3:00/100m");
+});
+
+test("week: how tight it is, Monday to Sunday", () => {
+  assert.equal(weekStart("2026-11-29"), "2026-11-23"); // a Sunday belongs to the week that started Monday
+  const days = new Set(["2026-11-23", "2026-11-25"]);
+  const thu = weekOf(days, 4, "2026-11-26"); // Thu: 2 done, 2 to go, Thu..Sun = 4 open
+  assert.deepEqual([thu.done, thu.need, thu.daysLeft, thu.state], [2, 2, 4, "on-track"]);
+  assert.equal(weekOf(days, 4, "2026-11-27").state, "tight"); // Fri: 3 days, 2 to go
+  assert.equal(weekOf(days, 4, "2026-11-28").state, "every-day"); // Sat: 2 days, 2 to go
+  assert.equal(weekOf(days, 4, "2026-11-29").state, "out-of-reach");
+  assert.equal(weekOf(days, 2, "2026-11-29").state, "met");
+  const w = weekOf(days, 4, "2026-11-28");
+  assert.match(headsUp(w, { weeks: 3, best: 3, met: 3, total: 3, history: [] }, "x")!, /2 days.*2 workouts|2 workouts.*2 days/);
+  assert.match(headsUp(w, { weeks: 3, best: 3, met: 3, total: 3, history: [] }, "x")!, /3 weeks streak/);
+  assert.equal(headsUp(weekOf(days, 4, "2026-11-26"), { weeks: 0, best: 0, met: 0, total: 0, history: [] }, "x"), null);
+});

@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "Ube Fit",
+    "slug": "ube-fit",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "plugins": ["expo-router"],
+    "web": { "favicon": "./assets/favicon.png", "output": "single", "bundler": "metro" },
+    "scheme": "ubefit"
+  }
+}
