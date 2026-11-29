@@ -73,7 +73,8 @@ export function createFit(o: FitOptions) {
       if (c.req.path.endsWith("/sw.js") || c.req.path.endsWith(".html")) c.header("cache-control", "no-cache");
     });
     app.get("/", page);
-    app.use("/*", serveStatic({ root: dist, rewriteRequestPath: (p) => p.slice(B.length) || "/__none__" }));
+    // "/fit" and "/fit/" are the page itself (with the tags above), never the bare build file
+    app.use("/*", serveStatic({ root: dist, rewriteRequestPath: (p) => (p.slice(B.length).replace(/^\/$/, "") || "/__none__") }));
     app.get("*", page);
   }
   return app;
