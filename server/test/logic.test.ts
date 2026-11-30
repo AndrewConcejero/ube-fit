@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EXERCISES } from "../src/exercises.ts";
 import { parseLine } from "../src/parser.ts";
-import { nextTarget, sessionsOf, versus, type SetRow } from "../src/progress.ts";
+import { compactSets, nextTarget, sessionsOf, sinceFirst, versus, type SetRow } from "../src/progress.ts";
 import { formOf, weekOf, weekStart, type Streak } from "../src/week.ts";
 import { headsUp } from "../src/voice.ts";
 import * as voice from "../src/voice.ts";
@@ -103,4 +103,19 @@ test("every line fills in cleanly, in every state", () => {
     assert.doesNotMatch(l, /\b1 (workouts|days|weeks)\b|-week (of|in a row)/, l);
   }
   assert.ok(new Set(out).size > 150, `only ${new Set(out).size} different lines`);
+});
+
+test("sets are said once: the weight isn't repeated", () => {
+  const w = (weight_kg: number, reps: number) => ({ weight_kg, reps, seconds: null, meters: null });
+  assert.equal(compactSets("weights", [w(45, 10), w(45, 9), w(45, 8)]), "45 kg × 10, 9, 8");
+  assert.equal(compactSets("weights", [w(45, 8), w(45, 8), w(45, 8)]), "3 × 45 kg × 8");
+  assert.equal(compactSets("weights", [w(40, 10), w(45, 8), w(45, 8)]), "40 kg × 10 · 2 × 45 kg × 8");
+  assert.equal(compactSets("weights", [w(60, 5)]), "60 kg × 5");
+  const r = (reps: number) => ({ weight_kg: null, reps, seconds: null, meters: null });
+  assert.equal(compactSets("reps", [r(20), r(18), r(15)]), "20, 18, 15 reps");
+  assert.equal(compactSets("reps", [r(20), r(20)]), "2 × 20 reps");
+  assert.equal(compactSets("hold", [{ weight_kg: null, reps: null, seconds: 60, meters: null }]), "1:00");
+  const s = sessionsOf("weights", [row("2026-11-01", 40, 8), row("2026-11-08", 45, 8)]);
+  assert.equal(sinceFirst("weights", s[0], s[1]), "+5 kg");
+  assert.equal(sinceFirst("weights", s[1], s[0]), null);
 });

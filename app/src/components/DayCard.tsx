@@ -36,7 +36,7 @@ export function DayCard({ day, today }: { day: WorkoutDay; today?: string }) {
               <Text style={{ fontSize: 24 }}>{e.emoji}</Text>
               <View style={{ flex: 1 }}>
                 <Text style={s.name}>{e.name}</Text>
-                <Text style={[s.meta, s.money]}>{summarize(e.sets.map((x) => x.label))}</Text>
+                <Text style={[s.meta, s.money]}>{e.summary ?? summarize(e.sets.map((x) => x.label))}</Text>
               </View>
               <Text style={{ color: C.faint, fontSize: 18 }}>›</Text>
             </Tappable>

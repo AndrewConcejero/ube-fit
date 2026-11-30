@@ -111,4 +111,44 @@ export function nextTarget(kind: Kind, last: Session | undefined, lastSet?: SetR
   return `Beat ${clock(last.value)}${paceUnit(kind)}`;
 }
 
+/**
+ * A session's sets, said once: the weight isn't repeated when it stays the same.
+ *   45 × 10, 45 × 9, 45 × 8        → "45 kg × 10, 9, 8"
+ *   45 × 8, 45 × 8, 45 × 8         → "3 × 45 kg × 8"
+ *   40 × 10, 45 × 8, 45 × 8        → "40 kg × 10 · 2 × 45 kg × 8"
+ *   20, 18, 15 reps / 3 × 20 reps; 1:00, 0:45; runs and swims one per piece
+ */
+export function compactSets(kind: Kind, sets: Pick<SetRow, "weight_kg" | "reps" | "seconds" | "meters">[]): string {
+  if (!sets.length) return "";
+  const same = <T,>(xs: T[]) => xs.every((x) => x === xs[0]);
+  const list = (xs: string[], unit = "") => (xs.length > 1 && same(xs) ? `${xs.length} × ${xs[0]}${unit}` : `${xs.join(", ")}${unit}`);
+  if (kind === "weights") {
+    const runs: { w: number; reps: number[] }[] = [];
+    for (const s of sets) {
+      const w = s.weight_kg ?? 0;
+      const last = runs[runs.length - 1];
+      if (last && last.w === w) last.reps.push(s.reps ?? 0);
+      else runs.push({ w, reps: [s.reps ?? 0] });
+    }
+    return runs.map((r) => (r.reps.length > 1 && same(r.reps) ? `${r.reps.length} × ${kg(r.w)} × ${r.reps[0]}` : `${kg(r.w)} × ${r.reps.join(", ")}`)).join(" · ");
+  }
+  if (kind === "reps") return list(sets.map((s) => String(s.reps ?? 0)), " reps");
+  if (kind === "hold") return list(sets.map((s) => clock(s.seconds ?? 0)));
+  return sets.map((s) => setLabel(kind, s)).join(" · ");
+}
+
+/** How far it's come since the first session: "+5 kg", "3 more reps", "25 s faster/km". Null when no better. */
+export function sinceFirst(kind: Kind, first: Session, last: Session): string | null {
+  if (first === last) return null;
+  const d = last.value - first.value;
+  if (kind === "weights") {
+    if (d > 0) return `+${kg(d)}`;
+    const r = (last.reps ?? 0) - (first.reps ?? 0);
+    return d === 0 && r > 0 ? `${r} more rep${r === 1 ? "" : "s"} at ${kg(last.value)}` : null;
+  }
+  if (kind === "reps") return d > 0 ? `${d} more rep${d === 1 ? "" : "s"}` : null;
+  if (kind === "hold") return d > 0 ? `${clock(d)} longer` : null;
+  return last.value && first.value && d < 0 ? `${clock(-d)} faster${paceUnit(kind)}` : null;
+}
+
 export { lowerIsBetter };

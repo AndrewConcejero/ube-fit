@@ -72,12 +72,19 @@ export const GROUPS: { id: Group; name: string; emoji: string }[] = [
   { id: "core", name: "Core", emoji: "🧘" },
   { id: "cardio", name: "Cardio", emoji: "🏃" },
 ];
-export type Exercise = { id: string; name: string; emoji: string; kind: Kind; group: Group; custom: boolean; lastDate: string | null; sessions: number; lastSet: SetOut | null; target: string | null };
+export type Exercise = { id: string; name: string; emoji: string; kind: Kind; group: Group; custom: boolean; lastDate: string | null; sessions: number; lastSet: SetOut | null; target: string | null;
+  /** the last session before today, said once ("45 kg × 10, 9, 8") */
+  lastTime?: { date: string; summary: string } | null;
+  /** where + and − start: the set just done today, else the first set of last time */
+  start?: SetOut | null;
+  /** sets already logged today */
+  today?: SetOut[];
+};
 export type WeekState = "met" | "on-track" | "tight" | "every-day" | "out-of-reach" | "warm-up" | "no-goal";
 export type Week = { start: string; goal: number | null; done: number; need: number; daysLeft: number; state: WeekState; days: { date: string; state: "done" | "missed" | "today" | "ahead" }[] };
 export type Streak = { weeks: number; best: number; met: number; total: number; history: { start: string; done: number; goal: number; met: boolean }[] };
 /** A workout day, split by muscle group, then exercise. */
-export type WorkoutDay = { date: string; groups: { id: Group; name: string; emoji: string; exercises: { id: string; name: string; emoji: string; sets: SetOut[] }[] }[] };
+export type WorkoutDay = { date: string; groups: { id: Group; name: string; emoji: string; exercises: { id: string; name: string; emoji: string; summary?: string; sets: SetOut[] }[] }[] };
 export type Home = {
   today: string; week: Week; streak: Streak; totalDays: number;
   /** Splitty's line, and his shape from the streak: buffer with weeks in a row, wasting away with weeks missed */
@@ -92,7 +99,13 @@ export type Home = {
 };
 export type Saved = { ids: string[]; exercise: { id: string; name: string; emoji: string }; date: string; label: string; pr: boolean; vs: string | null; up: boolean | null; line: string; week: { done: number; goal: number | null; justMet: boolean } };
 export type Needs = { exercise: string | null; sets: SetIn[]; missing: string[]; date: string };
-export type Summary = { id: string; name: string; emoji: string; kind: Kind; sessions: number; lastDate: string; latest: string; first: string; best: string; improving: boolean; flat: boolean; spark: number[]; prs: number };
+export type Summary = {
+  id: string; name: string; emoji: string; kind: Kind; group?: Group; sessions: number; lastDate: string; latest: string; first: string; best: string; improving: boolean; flat: boolean; spark: number[]; prs: number;
+  /** the latest session's sets, said once */
+  lastSets?: string;
+  /** "+5 kg" since the first session (firstDate); null when not better */
+  since?: string | null; firstDate?: string; target?: string | null;
+};
 export type Detail = {
   exercise: { id: string; name: string; emoji: string; kind: Kind; custom: boolean; lowerIsBetter: boolean };
   summary: Summary | null; target: string | null;
