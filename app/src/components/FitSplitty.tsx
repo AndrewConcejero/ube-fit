@@ -23,9 +23,8 @@ const LOOK: Partial<Record<Form, string>> = { frail: "grayscale(0.55) brightness
 const BUFF = new Set<Form>(["fresh", "toned", "buff", "jacked", "legend"]);
 
 /** One flexing arm, on the left; the right one is the same, mirrored. `k` is how big the muscles are. */
-function Arm({ k, band }: { k: number; band?: string }) {
+function Arm({ k, band, ex = -78 }: { k: number; band?: string; /** where the elbow sits: further out shows more bicep, closer in fits small spaces */ ex?: number }) {
   // shoulder hidden behind the body at (90, 300); elbow out at (-78, 300); fist up above the elbow
-  const ex = -78;
   const ey = 300;
   const fy = 190 - 30 * k;
   return (
@@ -44,12 +43,12 @@ function Arm({ k, band }: { k: number; band?: string }) {
   );
 }
 
-function Dumbbell() {
+function Dumbbell({ dx = 0 }: { dx?: number }) {
   return (
     <G stroke={INK} strokeWidth={7} strokeLinejoin="round">
-      <Rect x={524} y={144} width={134} height={16} rx={6} fill="#6B7280" />
-      <Rect x={514} y={100} width={28} height={104} rx={8} fill="#374151" />
-      <Rect x={640} y={100} width={28} height={104} rx={8} fill="#374151" />
+      <Rect x={524 + dx} y={144} width={134} height={16} rx={6} fill="#6B7280" />
+      <Rect x={514 + dx} y={100} width={28} height={104} rx={8} fill="#374151" />
+      <Rect x={640 + dx} y={100} width={28} height={104} rx={8} fill="#374151" />
     </G>
   );
 }
@@ -99,7 +98,8 @@ function Skull() {
  * Splitty in his weekly-streak shape. `size` is the height; it's a little wider than tall, for the arms.
  * `sweat`: the week is tight, so even buff Splitty breaks a sweat. `bump` hops him once.
  */
-export function FitSplitty({ form, size = 120, animate = true, sweat, bump }: { form: Form; size?: number; animate?: boolean; sweat?: boolean; bump?: number }) {
+export function FitSplitty({ form, size = 120, animate = true, sweat, bump, tight }: { form: Form; size?: number; animate?: boolean; sweat?: boolean; bump?: number; /** elbows in close: for app icons and small spots */ tight?: boolean }) {
+  const ex = tight ? -34 : -78;
   const w = (size * VB.w) / VB.h;
   const art = (size * 512) / VB.h;
   const k = ARMS[form];
@@ -147,10 +147,10 @@ export function FitSplitty({ form, size = 120, animate = true, sweat, bump }: { 
       {k !== undefined &&
         overlay(
           <>
-            <Arm k={k} band={big ? (form === "legend" ? GOLD : RED) : undefined} />
-            {big && <Dumbbell />}
+            <Arm k={k} ex={ex} band={big ? (form === "legend" ? GOLD : RED) : undefined} />
+            {big && <Dumbbell dx={-(ex + 78)} />}
             <G transform="translate(512,0) scale(-1,1)">
-              <Arm k={k} band={big ? (form === "legend" ? GOLD : RED) : undefined} />
+              <Arm k={k} ex={ex} band={big ? (form === "legend" ? GOLD : RED) : undefined} />
             </G>
           </>,
         )}

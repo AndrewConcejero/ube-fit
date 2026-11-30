@@ -3,7 +3,7 @@
 //  - The app's own files (/fit/_expo, /fit/assets, icons): their names change whenever their contents do, so a saved copy is always right.
 //  - The API is never saved here. The app keeps what each screen last showed itself (app/src/lib/offline.ts).
 // Ube Fit lives under /fit/ on the same site as Ube Track, so this worker only ever looks at /fit/ (its scope).
-const CACHE = "ube-fit-v1";
+const CACHE = "ube-fit-v2"; // v2: new app icons
 const B = "/fit";
 const SHELL = B + "/";
 const ICONS = ["/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png"].map((p) => B + p);
