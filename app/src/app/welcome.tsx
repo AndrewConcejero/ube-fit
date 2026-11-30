@@ -108,7 +108,7 @@ export default function Welcome() {
     remind: {
       form: "buff",
       title: "When should I nudge you?",
-      text: "I only ping when your week gets tight, like “2 days left, 1 to go”. Never on a day you already worked out.",
+      text: "I only ping when your week gets tight, like “2 days left, 1 to go”. Never on a day you already worked out. Your app icon also shows how many workouts are left this week, and clears when you hit your goal.",
       extra: (
         <View style={{ gap: 12, alignItems: "center", alignSelf: "stretch" }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>

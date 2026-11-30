@@ -115,11 +115,13 @@ test("reminders: a heads-up only when the week gets tight, never on a workout da
   await as("/me", { weeklyGoal: 3, today: "2026-11-23" }, "PUT");
   await as("/me/push", { subscription: { endpoint: "https://push.example/1", keys: { p256dh: "k", auth: "a" } } });
   const got: string[] = [];
-  const send = async (_: unknown, payload: string) => void got.push(JSON.parse(payload).body);
+  const badges: number[] = [];
+  const send = async (_: unknown, payload: string) => void (got.push(JSON.parse(payload).body), badges.push(JSON.parse(payload).badge));
   await as("/log", { text: "run 5k 30:00", today: "2026-11-23" });
   assert.equal(await sendReminders(db, send, "2026-11-25"), 0); // Wed: 1 of 3, 5 days left, relaxed
   assert.equal(await sendReminders(db, send, "2026-11-28"), 1); // Sat: 2 to go, 2 days left
   assert.match(got[0], /2 workouts/);
+  assert.deepEqual(badges, [2]); // the app icon shows workouts left this week
   assert.equal(await sendReminders(db, send, "2026-11-28"), 0); // once a day
   await as("/log", { text: "pushups 3x20", today: "2026-11-29" });
   assert.equal(await sendReminders(db, send, "2026-11-29"), 0); // worked out today: quiet

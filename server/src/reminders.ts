@@ -44,6 +44,12 @@ export function reminderFor(db: Db, userId: string, today: string): string | nul
   return tight ?? wasting ?? (u.d ? dailyNudge(week, seed) : null);
 }
 
+/** The number on the app icon: workouts left this week. 0 clears it (goal met, or no goal yet). */
+export function badgeFor(db: Db, userId: string, today: string): number {
+  const week = weekOf(workoutDays(db, userId), goalFor(db, userId, weekStart(today)), today);
+  return week.goal ? week.need : 0;
+}
+
 /** Run several times an hour; sends to people whose hour it is. No hour: everyone (tests). Returns how many went out. */
 export async function sendReminders(db: Db, send: Sender, today = manilaToday(), hour?: number) {
   const due = db
@@ -53,7 +59,8 @@ export async function sendReminders(db: Db, send: Sender, today = manilaToday(),
   for (const { id } of due) {
     const body = reminderFor(db, id, today);
     db.prepare("UPDATE users SET reminded_on=? WHERE id=?").run(today, id); // first, so a crash can't double-send
-    if (body) sent += await pushTo(db, send, id, JSON.stringify({ title: "Splitty", body, url: "/fit/", tag: "ube-fit-reminder" }));
+    // each reminder also refreshes the number on the app icon (workouts left this week)
+    if (body) sent += await pushTo(db, send, id, JSON.stringify({ title: "Splitty", body, url: "/fit/", tag: "ube-fit-reminder", badge: badgeFor(db, id, today) }));
   }
   return sent;
 }
