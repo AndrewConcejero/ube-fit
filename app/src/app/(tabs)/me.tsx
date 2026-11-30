@@ -60,7 +60,7 @@ export default function MeScreen() {
         {!n.devices ? (
           <>
             <Text style={s.meta}>
-              Splitty gives you a heads-up when the week gets tight: “Only 2 days left and 2 workouts to go. Still on for {goal}?” Never on a day you already worked out.
+              Splitty gives you a heads-up when the week gets tight: “Only 2 days left and 2 workouts to go. Still on for {goal}?” Never on a day you already worked out. The app icon shows how many workouts are left this week.
             </Text>
             {support === "ok" ? (
               <Btn label="🔔 Turn on reminders" onPress={() => allowNotifications(["headsup"]).then(reload).catch((e) => setMsg(e.message))} />

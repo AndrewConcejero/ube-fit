@@ -12,6 +12,8 @@ import { api, type Home } from "../../lib/api";
 import { dayLabel, shortDate, today } from "../../lib/format";
 import { tour, useLog } from "../../lib/log";
 import { useLoad } from "../../lib/useLoad";
+import { showWorkoutsLeft } from "../../lib/badge";
+import { setShape } from "../../lib/shape";
 
 const NO_SETUP: Home["setup"] = { goal: true, workout: true, reminders: true, goalMet: true, installed: true, hidden: true, installHidden: true };
 
@@ -34,6 +36,12 @@ export default function HomeScreen() {
   useEffect(() => {
     if (log.version) reload();
   }, [log.version]);
+  // the corner logo follows Splitty's shape, and the app icon shows workouts left this week
+  useEffect(() => {
+    if (!data) return;
+    setShape(data.splitty.form);
+    showWorkoutsLeft(data.week.goal ? data.week.need : 0);
+  }, [data?.splitty.form, data?.week.need, data?.week.goal]);
   // new here: the tour first, once. Opened from the home screen: the checklist's optional step ticks itself.
   const toured = useRef(false);
   // back from the tour's "Log my first workout": open the log sheet now that the tour has closed

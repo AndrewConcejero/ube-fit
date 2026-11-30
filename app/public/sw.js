@@ -63,7 +63,11 @@ self.addEventListener("push", (e) => {
   try {
     data = { ...data, ...e.data.json() };
   } catch {}
-  e.waitUntil(self.registration.showNotification(data.title, { body: data.body, icon: "/fit/icon-192.png", badge: "/fit/icon-192.png", tag: data.tag, data: { url: data.url } }));
+  // the number on the app icon: workouts left this week (iPhone home-screen apps and installed Android/desktop apps)
+  const setBadge = typeof data.badge === "number" && self.navigator && "setAppBadge" in self.navigator
+    ? (data.badge > 0 ? self.navigator.setAppBadge(data.badge) : self.navigator.clearAppBadge()).catch(() => undefined)
+    : Promise.resolve();
+  e.waitUntil(Promise.all([setBadge, self.registration.showNotification(data.title, { body: data.body, icon: "/fit/icon-192.png", badge: "/fit/icon-192.png", tag: data.tag, data: { url: data.url } })]));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();

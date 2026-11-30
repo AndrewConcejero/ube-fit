@@ -3,6 +3,7 @@ import { Platform, Text, useWindowDimensions, View, type ViewStyle } from "react
 import { C, DISPLAY_FONT, Splitty, Tappable } from "../../design/src";
 import { AddButton } from "../../components/LogBits";
 import { Landing } from "../../components/Landing";
+import { FitLogo } from "../../components/FitLogo";
 import { useAuth } from "../../lib/auth";
 
 export default function TabsLayout() {
@@ -43,7 +44,7 @@ function Nav({ state, go, side, full }: { state: { index: number; routes: { key:
   return (
     <View accessibilityRole="tablist" style={{ width: full ? 200 : 88, gap: 6, padding: full ? 12 : 6, backgroundColor: C.card, borderRightWidth: 2, borderRightColor: C.line }}>
       <View style={{ paddingVertical: 6, paddingLeft: full ? 4 : 0, marginBottom: 10, flexDirection: "row", alignItems: "center", justifyContent: full ? "flex-start" : "center", gap: 6 }}>
-        <Splitty scene="logo" size={full ? 38 : 44} animate={false} />
+        <FitLogo size={full ? 38 : 44} />
         {full && <Text style={{ fontWeight: "900", fontSize: 20, color: C.ink }}>Ube Fit</Text>}
       </View>
       {items}
@@ -68,7 +69,7 @@ function SignedInTabs() {
         sceneStyle: { backgroundColor: C.bg },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Home", headerRight: side ? undefined : () => <View style={{ paddingRight: 12 }}><Splitty scene="logo" size={34} animate={false} /></View> }} />
+      <Tabs.Screen name="index" options={{ title: "Home", headerRight: side ? undefined : () => <View style={{ paddingRight: 12 }}><FitLogo size={34} /></View> }} />
       <Tabs.Screen name="history" options={{ title: "History" }} />
       <Tabs.Screen name="progress" options={{ title: "Progress" }} />
       <Tabs.Screen name="insights" options={{ title: "Insights" }} />
