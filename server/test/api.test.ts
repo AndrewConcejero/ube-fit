@@ -68,8 +68,8 @@ test("log a week, see the goal, the streak and the progress", async () => {
   const ex2 = (await as("/exercises?today=2026-11-28")).json.exercises.find((e: any) => e.id === "bench");
   assert.deepEqual([ex2.lastTime.summary, ex2.start.weightKg, ex2.today.length], ["3 × 62.5 kg × 8", 62.5, 0]);
   const prog0 = (await as("/progress")).json.exercises.find((e: any) => e.id === "bench");
-  assert.deepEqual([prog0.lastSets, prog0.since, prog0.group, prog0.target], ["3 × 62.5 kg × 8", "+2.5 kg", "chest", "Try 62.5 kg × 9 on every set"]);
-  assert.equal(bench.target, "Try 62.5 kg × 9 on every set");
+  assert.deepEqual([prog0.lastSets, prog0.since, prog0.group, prog0.target], ["3 × 62.5 kg × 8", "+2.5 kg", "chest", "Try 62.5 kg × 9 on all 3 sets"]);
+  assert.equal(bench.target, "Try 62.5 kg × 9 on all 3 sets");
   assert.equal(bench.lastSet.weightKg, 62.5);
 
   const prog = (await as("/progress")).json.exercises;

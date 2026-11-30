@@ -108,6 +108,8 @@ export function versus(kind: Kind, now: Omit<Session, "date" | "pr">, last: Omit
 // since most endurance work is best done easy and speed follows (Seiler's 80/20).
 export const REP_RANGE = { low: 8, high: 12 };
 const STEP_KG = 1.25;
+/** A set lighter than this share of the session's top weight is a warm-up. */
+const WARM_UP_BELOW = 0.8;
 const roundTo = (n: number, step: number) => Math.round(n / step) * step;
 
 /** The next load: about 5% more (7.5% for legs), never less than one 1.25 kg step. */
@@ -115,16 +117,23 @@ export function nextLoad(kgNow: number, lower: boolean) {
   return kgNow + Math.max(STEP_KG, roundTo(kgNow * (lower ? 0.075 : 0.05), STEP_KG));
 }
 
+const onAll = (n: number) => (n > 2 ? ` on all ${n} sets` : n === 2 ? " on both sets" : "");
+
 /** What to try next time, from the last session's sets: a small step up, never a leap. `lower`: a legs exercise. */
 export function nextTarget(kind: Kind, last: Pick<SetRow, "weight_kg" | "reps" | "seconds" | "meters">[], lower = false): string | null {
   if (!last.length) return null;
   if (kind === "weights" || kind === "reps") {
-    // the working sets: the ones at the session's top weight (a lighter warm-up set doesn't hold the target back)
+    // Working sets: anything at 80% of the top weight or more. Below that it's a warm-up (usually 50 to 75%) and doesn't
+    // count. Working sets at a lighter weight come up to the top weight first, at the reps done there:
+    // 17.5 × 10, 17.5 × 10, 20 × 10 → "20 kg × 10 on all 3 sets".
     const top = Math.max(...last.map((s) => s.weight_kg ?? 0));
-    const work = last.filter((s) => (s.weight_kg ?? 0) === top).map((s) => s.reps ?? 0);
+    const working = last.filter((s) => (s.weight_kg ?? 0) >= top * WARM_UP_BELOW);
+    const atTop = working.filter((s) => (s.weight_kg ?? 0) === top).map((s) => s.reps ?? 0);
+    if (kind === "weights" && working.length > atTop.length) return `Try ${kg(top)} × ${Math.min(...atTop)}${onAll(working.length)}`;
+    const work = atTop;
     const most = Math.max(...work);
     const least = Math.min(...work);
-    const each = work.length > 1 ? " on every set" : "";
+    const each = onAll(work.length);
     if (kind === "reps") {
       if (most >= 25) return "Try adding weight or a harder variation";
       return least < most ? `Try ${most} reps${each}` : `Try ${most + 1} reps${each}`;
