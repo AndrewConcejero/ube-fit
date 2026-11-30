@@ -181,12 +181,15 @@ export function createApp(opts: AppOptions) {
         if (lastSession.length) lastTime = { date: lastDay!, summary: compactSets(e.kind, lastSession) };
         // where the + and − start: the set just done today, else the FIRST set of last time (the last one was the most tired)
         start = setJson(e, todays.at(-1) ?? lastSession[0] ?? r);
-        target = nextTarget(e.kind, sessionsOf(e.kind, before.length ? before : rows).at(-1), r);
+        const basis = before.length ? before : rows;
+        target = nextTarget(e.kind, basis.filter((x) => x.date === basis.at(-1)!.date), e.group === "legs");
       }
       return { id: e.id, name: e.name, emoji: e.emoji, kind: e.kind, group: e.group, custom: e.custom, lastDate: l?.d ?? null, sessions: l?.n ?? 0, lastSet, lastTime, start, today: todaySets, target };
     });
-    list.sort((a, b) => (b.lastDate ?? "").localeCompare(a.lastDate ?? "") || b.sessions - a.sessions);
-    return c.json({ exercises: list, kinds: KINDS, groups: GROUPS });
+    // retired exercises only stay in the picker for people who logged them
+    const offered = list.filter((x) => x.sessions > 0 || !BUILTIN.get(x.id)?.retired);
+    offered.sort((a, b) => (b.lastDate ?? "").localeCompare(a.lastDate ?? "") || b.sessions - a.sessions);
+    return c.json({ exercises: offered, kinds: KINDS, groups: GROUPS });
   });
   api.post("/exercises", async (c) => {
     const u = c.get("user");
@@ -336,7 +339,7 @@ export function createApp(opts: AppOptions) {
       lastSets: compactSets(e.kind, rows),
       /** "+5 kg" since the first session (on firstDate); null when not better */
       since: sinceFirst(e.kind, first, last), firstDate: first.date,
-      target: nextTarget(e.kind, last, rows.at(-1)),
+      target: nextTarget(e.kind, rows, e.group === "legs"),
     };
   };
   api.get("/progress", (c) => {
@@ -362,7 +365,7 @@ export function createApp(opts: AppOptions) {
       summary: sessions.length ? summary(u.id, e, sessions) : null,
       sessions: sessions.map((s) => ({ ...s, sets: byDate.get(s.date) ?? [] })).reverse(),
       chart: sessions.map((s) => ({ date: s.date, value: s.value, label: s.label, pr: s.pr })),
-      target: nextTarget(e.kind, sessions.at(-1), rows.at(-1)),
+      target: nextTarget(e.kind, rows.filter((x) => x.date === rows.at(-1)?.date), e.group === "legs"),
     });
   });
 

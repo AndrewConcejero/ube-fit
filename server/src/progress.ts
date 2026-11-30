@@ -98,17 +98,51 @@ export function versus(kind: Kind, now: Omit<Session, "date" | "pr">, last: Omit
   return d ? { text: `${Math.abs(d)} s ${d < 0 ? "faster" : "slower"}${paceUnit(kind)} than last time`, up: d < 0 } : { text: "Same pace as last time", up: false };
 }
 
-/** What to try next time, from the last session: a small step up, never a leap. */
-export function nextTarget(kind: Kind, last: Session | undefined, lastSet?: SetRow): string | null {
-  if (!last) return null;
-  if (kind === "weights") {
-    const reps = last.reps ?? 0;
-    return reps >= 10 ? `Try ${kg(last.value + 2.5)} × 8` : `Try ${kg(last.value)} × ${reps + 1}`;
+// ---- what to try next time ----
+// Double progression, the standard way to apply progressive overload (ACSM 2009 position stand; NSCA/NASM practice):
+//  - work in a rep range (8 to 12: good for both size and strength when sets are taken close to failure)
+//  - first bring EVERY working set up to the top of the range, a rep at a time
+//  - once every set reaches the top, add load and start again at the bottom
+//  - add about 2 to 10% at a time: here 5% for upper body, 7.5% for legs, rounded to 1.25 kg (the smallest common plate)
+// Bodyweight works the same with reps; holds add a few seconds; runs and swims go a little further at an easy pace,
+// since most endurance work is best done easy and speed follows (Seiler's 80/20).
+export const REP_RANGE = { low: 8, high: 12 };
+const STEP_KG = 1.25;
+const roundTo = (n: number, step: number) => Math.round(n / step) * step;
+
+/** The next load: about 5% more (7.5% for legs), never less than one 1.25 kg step. */
+export function nextLoad(kgNow: number, lower: boolean) {
+  return kgNow + Math.max(STEP_KG, roundTo(kgNow * (lower ? 0.075 : 0.05), STEP_KG));
+}
+
+/** What to try next time, from the last session's sets: a small step up, never a leap. `lower`: a legs exercise. */
+export function nextTarget(kind: Kind, last: Pick<SetRow, "weight_kg" | "reps" | "seconds" | "meters">[], lower = false): string | null {
+  if (!last.length) return null;
+  if (kind === "weights" || kind === "reps") {
+    // the working sets: the ones at the session's top weight (a lighter warm-up set doesn't hold the target back)
+    const top = Math.max(...last.map((s) => s.weight_kg ?? 0));
+    const work = last.filter((s) => (s.weight_kg ?? 0) === top).map((s) => s.reps ?? 0);
+    const most = Math.max(...work);
+    const least = Math.min(...work);
+    const each = work.length > 1 ? " on every set" : "";
+    if (kind === "reps") {
+      if (most >= 25) return "Try adding weight or a harder variation";
+      return least < most ? `Try ${most} reps${each}` : `Try ${most + 1} reps${each}`;
+    }
+    if (least >= REP_RANGE.high) return `Try ${kg(nextLoad(top, lower))} × ${REP_RANGE.low}`;
+    // bring the weaker sets up to the best one first; once they match, one more rep each
+    const goal = least < most ? Math.min(most, REP_RANGE.high) : Math.min(most + 1, REP_RANGE.high);
+    return `Try ${kg(top)} × ${goal}${each}`;
   }
-  if (kind === "reps") return `Try ${last.value + 1} reps`;
-  if (kind === "hold") return `Try ${clock(last.value + 5)}`;
-  if (!last.value) return lastSet?.meters ? `Try ${dist(Math.round((lastSet.meters * 1.1) / 100) * 100)}` : null;
-  return `Beat ${clock(last.value)}${paceUnit(kind)}`;
+  if (kind === "hold") {
+    const best = Math.max(...last.map((s) => s.seconds ?? 0));
+    return best >= 90 ? "Try a harder variation" : `Try ${clock(best + 5)}`;
+  }
+  // runs and swims: a little further, easy pace
+  const far = Math.max(...last.map((s) => s.meters ?? 0));
+  if (!far) return null;
+  const next = kind === "swim" ? roundTo(far * 1.1, 50) || far + 50 : roundTo(far * 1.1, 100);
+  return `Try ${dist(Math.max(next, far + (kind === "swim" ? 50 : 100)))} at an easy pace`;
 }
 
 /**
