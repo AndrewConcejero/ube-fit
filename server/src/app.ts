@@ -6,7 +6,7 @@ import { BUILTIN, EXERCISES, GROUPS, GROUP_IDS, KINDS, KIND_EMOJI, groupForKind,
 import { buildInsights } from "./insights.ts";
 import { googleKeys, verifyGoogleIdToken, type KeySource } from "./google.ts";
 import { parseLine, type Known, type ParsedSet } from "./parser.ts";
-import { lowerIsBetter, nextTarget, sessionsOf, setLabel, versus, type Session, type SetRow } from "./progress.ts";
+import { compactSets, lowerIsBetter, nextTarget, sessionsOf, setLabel, sinceFirst, versus, type Session, type SetRow } from "./progress.ts";
 import { TOPICS, TOPIC_COLUMN, vapidKeys, type Topic } from "./reminders.ts";
 import { goalMetLine, homeLine, quipsFor, savedLine } from "./voice.ts";
 import { formOf, goalFor, setGoal, streakOf, warmUp, weekOf, weekStart, workoutDays } from "./week.ts";
@@ -112,7 +112,7 @@ export function createApp(opts: AppOptions) {
         id: g.id, name: g.name, emoji: g.emoji,
         exercises: [...exs.entries()].flatMap(([id, sets]) => {
           const e = exOf.get(id);
-          return e && e.group === g.id ? [{ id, name: e.name, emoji: e.emoji, sets: sets.map((r) => setJson(e, r)) }] : [];
+          return e && e.group === g.id ? [{ id, name: e.name, emoji: e.emoji, summary: compactSets(e.kind, sets), sets: sets.map((r) => setJson(e, r)) }] : [];
         }),
       })).filter((g) => g.exercises.length),
     }));
@@ -160,17 +160,30 @@ export function createApp(opts: AppOptions) {
   api.get("/exercises", (c) => {
     const u = c.get("user");
     const last = new Map((db.prepare("SELECT exercise, MAX(date) d, COUNT(DISTINCT date) n FROM sets WHERE user_id=? GROUP BY exercise").all(u.id) as { exercise: string; d: string; n: number }[]).map((r) => [r.exercise, r]));
+    const today = validDay(c.req.query("today"));
     const list = exercisesFor(u.id).map((e) => {
       const l = last.get(e.id);
       let lastSet = null;
+      let lastTime = null;
+      let start = null;
       let target = null;
+      let todaySets: ReturnType<typeof setJson>[] = [];
       if (l) {
         const rows = setsOf(u.id, e.id);
         const r = rows[rows.length - 1];
         lastSet = setJson(e, r);
-        target = nextTarget(e.kind, sessionsOf(e.kind, rows).at(-1), r);
+        // "Last time" is the last session before today, said once; today's sets so far are listed apart
+        const before = rows.filter((x) => x.date < today);
+        const lastDay = before.at(-1)?.date;
+        const lastSession = before.filter((x) => x.date === lastDay);
+        const todays = rows.filter((x) => x.date === today);
+        todaySets = todays.map((x) => setJson(e, x));
+        if (lastSession.length) lastTime = { date: lastDay!, summary: compactSets(e.kind, lastSession) };
+        // where the + and − start: the set just done today, else the FIRST set of last time (the last one was the most tired)
+        start = setJson(e, todays.at(-1) ?? lastSession[0] ?? r);
+        target = nextTarget(e.kind, sessionsOf(e.kind, before.length ? before : rows).at(-1), r);
       }
-      return { id: e.id, name: e.name, emoji: e.emoji, kind: e.kind, group: e.group, custom: e.custom, lastDate: l?.d ?? null, sessions: l?.n ?? 0, lastSet, target };
+      return { id: e.id, name: e.name, emoji: e.emoji, kind: e.kind, group: e.group, custom: e.custom, lastDate: l?.d ?? null, sessions: l?.n ?? 0, lastSet, lastTime, start, today: todaySets, target };
     });
     list.sort((a, b) => (b.lastDate ?? "").localeCompare(a.lastDate ?? "") || b.sessions - a.sessions);
     return c.json({ exercises: list, kinds: KINDS, groups: GROUPS });
@@ -224,7 +237,7 @@ export function createApp(opts: AppOptions) {
     const up = last ? (vs?.up ?? false) : null;
     const line = justMet ? goalMetLine(streakOf(db, u.id, date, days).weeks, ids[0]) : savedLine(pr, up, ids[0], !!vs?.text.startsWith("Same"));
     return {
-      ids, exercise: { id: ex.id, name: ex.name, emoji: ex.emoji }, date, label: `${clean.length > 1 ? `${clean.length} sets of ` : ""}${setLabel(ex.kind, clean[0])}`,
+      ids, exercise: { id: ex.id, name: ex.name, emoji: ex.emoji }, date, label: compactSets(ex.kind, clean),
       pr, vs: vs?.text ?? null, up: vs?.up ?? null, line,
       week: { done: week.done, goal: week.goal, justMet },
     };
@@ -309,13 +322,22 @@ export function createApp(opts: AppOptions) {
   });
 
   // ---- Progress: every exercise you've done, and how it's going ----
-  const summary = (e: Ex, sessions: Session[]) => {
+  const summary = (userId: string, e: Ex, sessions: Session[]) => {
     const first = sessions[0];
     const last = sessions.at(-1)!;
     const best = sessions.reduce((a, s) => (lowerIsBetter(e.kind) ? (s.value && (!a.value || s.value < a.value) ? s : a) : s.value > a.value ? s : a));
     const change = sessions.length > 1 ? last.value - first.value : 0;
     const improving = sessions.length > 1 && (lowerIsBetter(e.kind) ? change < 0 : change > 0);
-    return { id: e.id, name: e.name, emoji: e.emoji, kind: e.kind, sessions: sessions.length, lastDate: last.date, latest: last.label, first: first.label, best: best.label, improving, flat: change === 0, spark: sessions.slice(-12).map((s) => s.value), prs: sessions.filter((s) => s.pr).length };
+    const rows = setsOf(userId, e.id).filter((r) => r.date === last.date);
+    return {
+      id: e.id, name: e.name, emoji: e.emoji, kind: e.kind, group: e.group, sessions: sessions.length, lastDate: last.date, latest: last.label, first: first.label, best: best.label,
+      improving, flat: change === 0, spark: sessions.slice(-12).map((s) => s.value), prs: sessions.filter((s) => s.pr).length,
+      /** the latest session's sets, said once: "45 kg × 10, 9, 8" */
+      lastSets: compactSets(e.kind, rows),
+      /** "+5 kg" since the first session (on firstDate); null when not better */
+      since: sinceFirst(e.kind, first, last), firstDate: first.date,
+      target: nextTarget(e.kind, last, rows.at(-1)),
+    };
   };
   api.get("/progress", (c) => {
     const u = c.get("user");
@@ -323,7 +345,7 @@ export function createApp(opts: AppOptions) {
     const all = new Map(exercisesFor(u.id).map((e) => [e.id, e]));
     const list = used.flatMap((id) => {
       const e = all.get(id);
-      return e ? [summary(e, sessionsOf(e.kind, setsOf(u.id, id)))] : [];
+      return e ? [summary(u.id, e, sessionsOf(e.kind, setsOf(u.id, id)))] : [];
     });
     return c.json({ exercises: list });
   });
@@ -337,7 +359,7 @@ export function createApp(opts: AppOptions) {
     for (const r of rows) byDate.set(r.date, [...(byDate.get(r.date) ?? []), setJson(e, r)]);
     return c.json({
       exercise: { id: e.id, name: e.name, emoji: e.emoji, kind: e.kind, custom: e.custom, lowerIsBetter: lowerIsBetter(e.kind) },
-      summary: sessions.length ? summary(e, sessions) : null,
+      summary: sessions.length ? summary(u.id, e, sessions) : null,
       sessions: sessions.map((s) => ({ ...s, sets: byDate.get(s.date) ?? [] })).reverse(),
       chart: sessions.map((s) => ({ date: s.date, value: s.value, label: s.label, pr: s.pr })),
       target: nextTarget(e.kind, sessions.at(-1), rows.at(-1)),

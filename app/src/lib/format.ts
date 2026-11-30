@@ -29,3 +29,25 @@ export const clock = (sec: number) => {
 };
 export const kg = (n: number) => `${+n.toFixed(2)}`;
 export const hourLabel = (h: number) => `${h % 12 || 12}${h < 12 ? "am" : "pm"}`;
+
+/**
+ * A set list said once, the weight not repeated while it stays the same (same rules as compactSets in server/src/progress.ts):
+ * "45 kg × 10, 9, 8", "3 × 45 kg × 8", "40 kg × 10 · 2 × 45 kg × 8", "20, 18 reps", "1:00, 0:45".
+ */
+export function compactSets(kind: string, sets: { weightKg?: number | null; reps?: number | null; seconds?: number | null }[]) {
+  if (!sets.length) return "";
+  const same = (xs: unknown[]) => xs.every((x) => x === xs[0]);
+  const list = (xs: string[], unit = "") => (xs.length > 1 && same(xs) ? `${xs.length} × ${xs[0]}${unit}` : `${xs.join(", ")}${unit}`);
+  if (kind === "weights") {
+    const runs: { w: number; reps: number[] }[] = [];
+    for (const s of sets) {
+      const w = s.weightKg ?? 0;
+      const last = runs[runs.length - 1];
+      if (last && last.w === w) last.reps.push(s.reps ?? 0);
+      else runs.push({ w, reps: [s.reps ?? 0] });
+    }
+    return runs.map((r) => (r.reps.length > 1 && same(r.reps) ? `${r.reps.length} × ${kg(r.w)} kg × ${r.reps[0]}` : `${kg(r.w)} kg × ${r.reps.join(", ")}`)).join(" · ");
+  }
+  if (kind === "reps") return list(sets.map((s) => String(s.reps ?? 0)), " reps");
+  return list(sets.map((s) => clock(s.seconds ?? 0)));
+}
