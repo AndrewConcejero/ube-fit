@@ -19,6 +19,9 @@ export const setOnUnauthorized = (fn: (() => void) | null) => {
   onUnauthorized = fn;
 };
 
+/** How long a request may take before it counts as no signal. */
+const REQUEST_TIMEOUT_MS = 15000;
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -27,13 +30,19 @@ export class ApiError extends Error {
 
 async function raw(path: string, init: { method?: string; body?: unknown } = {}) {
   let res: Response;
+  // a weak signal can leave a request hanging with no answer: give up after a while, like no signal at all
+  const stop = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = setTimeout(() => stop?.abort(), REQUEST_TIMEOUT_MS);
   try {
     res = await fetch(`${API_URL}/api${path}`, {
       method: init.method ?? (init.body ? "POST" : "GET"),
       headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: init.body ? JSON.stringify(init.body) : undefined,
+      signal: stop?.signal,
     });
+    clearTimeout(timer);
   } catch {
+    clearTimeout(timer);
     // fetch only throws when the request never got an answer
     setReachable(false);
     throw new OfflineError();
@@ -54,15 +63,27 @@ export async function api<T = any>(path: string, init: { method?: string; body?:
 export type Kind = "weights" | "reps" | "hold" | "cardio" | "swim";
 export type SetOut = { id: string; exercise: string; date: string; weightKg: number | null; reps: number | null; seconds: number | null; meters: number | null; label: string };
 export type SetIn = { weightKg?: number | null; reps?: number | null; seconds?: number | null; meters?: number | null };
-export type Exercise = { id: string; name: string; emoji: string; kind: Kind; custom: boolean; lastDate: string | null; sessions: number; lastSet: SetOut | null; target: string | null };
+export type Group = "chest" | "back" | "legs" | "core" | "cardio";
+/** The five muscle groups exercises are shown under, in order. Same as server/src/exercises.ts. */
+export const GROUPS: { id: Group; name: string; emoji: string }[] = [
+  { id: "chest", name: "Chest & shoulders", emoji: "🏋️" },
+  { id: "back", name: "Back & arms", emoji: "💪" },
+  { id: "legs", name: "Legs", emoji: "🦵" },
+  { id: "core", name: "Core", emoji: "🧘" },
+  { id: "cardio", name: "Cardio", emoji: "🏃" },
+];
+export type Exercise = { id: string; name: string; emoji: string; kind: Kind; group: Group; custom: boolean; lastDate: string | null; sessions: number; lastSet: SetOut | null; target: string | null };
 export type WeekState = "met" | "on-track" | "tight" | "every-day" | "out-of-reach" | "warm-up" | "no-goal";
 export type Week = { start: string; goal: number | null; done: number; need: number; daysLeft: number; state: WeekState; days: { date: string; state: "done" | "missed" | "today" | "ahead" }[] };
 export type Streak = { weeks: number; best: number; met: number; total: number; history: { start: string; done: number; goal: number; met: boolean }[] };
+/** A workout day, split by muscle group, then exercise. */
+export type WorkoutDay = { date: string; groups: { id: Group; name: string; emoji: string; exercises: { id: string; name: string; emoji: string; sets: SetOut[] }[] }[] };
 export type Home = {
   today: string; week: Week; streak: Streak; totalDays: number;
   /** Splitty's line, and his shape from the streak: buffer with weeks in a row, wasting away with weeks missed */
   splitty: { mood: Mood; line: string; form: import("../components/FitSplitty").Form; label: string; next: string | null; quips: string[] };
-  recent: { date: string; exercises: { id: string; name: string; emoji: string; sets: SetOut[] }[] }[];
+  /** the last few workout days (History has them all) */
+  recent: WorkoutDay[];
   prs: { exercise: string; name: string; emoji: string; date: string; label: string }[];
   /** the Get set up checklist, ticked from real data */
   setup: { goal: boolean; workout: boolean; reminders: boolean; goalMet: boolean; installed: boolean; hidden: boolean; installHidden: boolean };
@@ -80,3 +101,15 @@ export type Detail = {
 };
 export type Me = { id: string; email: string; name: string; picture: string | null; weeklyGoal: number | null; remindHour: number; notifications: { devices: number; headsup: boolean; daily: boolean } };
 export type AuthConfig = { googleClientId: string | null; devLogin: boolean };
+
+/** The Insights tab (server/src/insights.ts). */
+export type MonthTotals = { workouts: number; sets: number; kgLifted: number; km: number; swimM: number };
+export type Insights = {
+  empty: boolean; mood: Mood;
+  comments: { emoji: string; tone: "good" | "watch" | "info"; text: string }[];
+  weeks: { start: string; done: number; goal: number | null; met: boolean; current: boolean }[];
+  groups: { id: Group; name: string; emoji: string; sets: number; days: number; lastDate: string | null; daysAgo: number | null }[];
+  weekdays: { day: string; count: number }[];
+  month: { now: MonthTotals; before: MonthTotals };
+  improved: { id: string; name: string; emoji: string; from: string; to: string; pct: number } | null;
+};

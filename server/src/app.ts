@@ -2,7 +2,8 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { Db } from "./db.ts";
 import { addDays, isRealDate, validDay } from "./dates.ts";
-import { BUILTIN, EXERCISES, KINDS, KIND_EMOJI, type Kind } from "./exercises.ts";
+import { BUILTIN, EXERCISES, GROUPS, GROUP_IDS, KINDS, KIND_EMOJI, groupForKind, type Group, type Kind } from "./exercises.ts";
+import { buildInsights } from "./insights.ts";
 import { googleKeys, verifyGoogleIdToken, type KeySource } from "./google.ts";
 import { parseLine, type Known, type ParsedSet } from "./parser.ts";
 import { lowerIsBetter, nextTarget, sessionsOf, setLabel, versus, type Session, type SetRow } from "./progress.ts";
@@ -13,7 +14,7 @@ import { formOf, goalFor, setGoal, streakOf, warmUp, weekOf, weekStart, workoutD
 export type AppOptions = { db: Db; googleClientId?: string | null; googleKeys?: KeySource; devLogin?: boolean };
 type User = { id: string; email: string; name: string; picture: string | null; weekly_goal: number | null; remind_hour: number; notif_headsup: number; notif_daily: number; created_at: number; welcomed_at: number | null; setup_hidden: number; install_hidden: number; installed_at: number | null };
 type Env = { Variables: { user: User } };
-type Ex = Known & { emoji: string; custom: boolean };
+type Ex = Known & { emoji: string; custom: boolean; group: Group };
 
 const uid = (p: string) => p + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
 const SESSION_DAYS = 90;
@@ -90,10 +91,32 @@ export function createApp(opts: AppOptions) {
   /** Built-in plus the person's own, each with what the app needs to draw it. */
   const exercisesFor = (userId: string): Ex[] => [
     ...EXERCISES.map((e) => ({ ...e, custom: false })),
-    ...(db.prepare("SELECT id, name, emoji, kind FROM custom_exercises WHERE user_id=? ORDER BY created_at").all(userId) as { id: string; name: string; emoji: string; kind: Kind }[]).map((e) => ({ ...e, words: [e.name.toLowerCase()], custom: true })),
+    ...(db.prepare("SELECT id, name, emoji, kind, grp FROM custom_exercises WHERE user_id=? ORDER BY created_at").all(userId) as { id: string; name: string; emoji: string; kind: Kind; grp: Group | null }[]).map(
+      ({ grp, ...e }) => ({ ...e, group: grp && GROUP_IDS.includes(grp) ? grp : groupForKind(e.kind), words: [e.name.toLowerCase()], custom: true }),
+    ),
   ];
   const exerciseOf = (userId: string, id: string) => exercisesFor(userId).find((e) => e.id === id) ?? null;
   const setsOf = (userId: string, exercise: string) => db.prepare("SELECT * FROM sets WHERE user_id=? AND exercise=? ORDER BY date, created_at").all(userId, exercise) as SetRow[];
+  /** Workout days, newest first, each split by muscle group (in the usual order), then exercise, then sets. */
+  const byDayAndGroup = (userId: string, rows: SetRow[]) => {
+    const exOf = new Map(exercisesFor(userId).map((e) => [e.id, e]));
+    const days = new Map<string, Map<string, SetRow[]>>();
+    for (const r of rows) {
+      const d = days.get(r.date) ?? new Map<string, SetRow[]>();
+      d.set(r.exercise, [...(d.get(r.exercise) ?? []), r]);
+      days.set(r.date, d);
+    }
+    return [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([date, exs]) => ({
+      date,
+      groups: GROUPS.map((g) => ({
+        id: g.id, name: g.name, emoji: g.emoji,
+        exercises: [...exs.entries()].flatMap(([id, sets]) => {
+          const e = exOf.get(id);
+          return e && e.group === g.id ? [{ id, name: e.name, emoji: e.emoji, sets: sets.map((r) => setJson(e, r)) }] : [];
+        }),
+      })).filter((g) => g.exercises.length),
+    }));
+  };
   const setJson = (ex: Ex, r: SetRow) => ({ id: r.id, exercise: ex.id, date: r.date, weightKg: r.weight_kg, reps: r.reps, seconds: r.seconds, meters: r.meters, label: setLabel(ex.kind, r) });
 
   api.get("/me", (c) => {
@@ -147,21 +170,22 @@ export function createApp(opts: AppOptions) {
         lastSet = setJson(e, r);
         target = nextTarget(e.kind, sessionsOf(e.kind, rows).at(-1), r);
       }
-      return { id: e.id, name: e.name, emoji: e.emoji, kind: e.kind, custom: e.custom, lastDate: l?.d ?? null, sessions: l?.n ?? 0, lastSet, target };
+      return { id: e.id, name: e.name, emoji: e.emoji, kind: e.kind, group: e.group, custom: e.custom, lastDate: l?.d ?? null, sessions: l?.n ?? 0, lastSet, target };
     });
     list.sort((a, b) => (b.lastDate ?? "").localeCompare(a.lastDate ?? "") || b.sessions - a.sessions);
-    return c.json({ exercises: list, kinds: KINDS });
+    return c.json({ exercises: list, kinds: KINDS, groups: GROUPS });
   });
   api.post("/exercises", async (c) => {
     const u = c.get("user");
-    const b = await c.req.json<{ name?: string; kind?: Kind; emoji?: string }>();
+    const b = await c.req.json<{ name?: string; kind?: Kind; emoji?: string; group?: Group }>();
     const name = (b.name ?? "").trim().slice(0, 40);
     if (!name) throw new HttpError(400, "Give it a name.");
     if (!KINDS.includes(b.kind as Kind)) throw new HttpError(400, "Pick what you track.");
+    if (b.group !== undefined && !GROUP_IDS.includes(b.group)) throw new HttpError(400, "Pick a muscle group.");
     const clash = exercisesFor(u.id).find((e) => e.name.toLowerCase() === name.toLowerCase());
     if (clash) return c.json({ id: clash.id });
     const id = uid("x_");
-    db.prepare("INSERT INTO custom_exercises (id, user_id, name, emoji, kind, created_at) VALUES (?,?,?,?,?,?)").run(id, u.id, name, (b.emoji ?? "").trim().slice(0, 8) || KIND_EMOJI[b.kind as Kind], b.kind!, Date.now());
+    db.prepare("INSERT INTO custom_exercises (id, user_id, name, emoji, kind, grp, created_at) VALUES (?,?,?,?,?,?,?)").run(id, u.id, name, (b.emoji ?? "").trim().slice(0, 8) || KIND_EMOJI[b.kind as Kind], b.kind!, b.group ?? groupForKind(b.kind as Kind), Date.now());
     return c.json({ id });
   });
 
@@ -243,23 +267,10 @@ export function createApp(opts: AppOptions) {
     const streak = streakOf(db, u.id, today, days);
     const shape = formOf(streak, week);
     const splitty = { ...homeLine(week, streak, days.has(today), u.id + today, shape.form), ...shape, quips: quipsFor(shape.form, u.id + today) };
-    const all = exercisesFor(u.id);
-    const exOf = new Map(all.map((e) => [e.id, e]));
-    const recentRows = db.prepare("SELECT * FROM sets WHERE user_id=? AND date>=? ORDER BY date DESC, created_at").all(u.id, addDays(today, -13)) as SetRow[];
-    // the days of the last two weeks, newest first, each with its exercises and sets
-    const byDay = new Map<string, Map<string, SetRow[]>>();
-    for (const r of recentRows) {
-      const d = byDay.get(r.date) ?? new Map();
-      d.set(r.exercise, [...(d.get(r.exercise) ?? []), r]);
-      byDay.set(r.date, d);
-    }
-    const recent = [...byDay.entries()].map(([date, exs]) => ({
-      date,
-      exercises: [...exs.entries()].flatMap(([id, rows]) => {
-        const e = exOf.get(id);
-        return e ? [{ id, name: e.name, emoji: e.emoji, sets: rows.map((r) => setJson(e, r)) }] : [];
-      }),
-    }));
+    // the last few workout days, by muscle group (History has the rest)
+    const lastDays = (db.prepare("SELECT DISTINCT date FROM sets WHERE user_id=? ORDER BY date DESC LIMIT 3").all(u.id) as { date: string }[]).map((r) => r.date);
+    const recent = byDayAndGroup(u.id, lastDays.length ? (db.prepare(`SELECT * FROM sets WHERE user_id=? AND date IN (${lastDays.map(() => "?").join(",")}) ORDER BY created_at`).all(u.id, ...lastDays) as SetRow[]) : []);
+    const exOf = new Map(exercisesFor(u.id).map((e) => [e.id, e]));
     // personal bests from the last 30 days
     const prs: { exercise: string; name: string; emoji: string; date: string; label: string }[] = [];
     for (const id of new Set((db.prepare("SELECT DISTINCT exercise FROM sets WHERE user_id=? AND date>=?").all(u.id, addDays(today, -30)) as { exercise: string }[]).map((r) => r.exercise))) {
@@ -277,6 +288,24 @@ export function createApp(opts: AppOptions) {
     // the tour is for new people: anyone who already logged workouts before it existed skips it
     const welcomed = !!u.welcomed_at || (days.size > 0 && u.created_at < TOUR_SINCE);
     return c.json({ today, week, streak, splitty, recent, prs: prs.slice(0, 5), totalDays: days.size, setup, welcomed });
+  });
+
+  // ---- History: every workout day, newest first, a page at a time ----
+  api.get("/history", (c) => {
+    const u = c.get("user");
+    const before = c.req.query("before");
+    const PAGE = 14;
+    const dates = (db.prepare("SELECT DISTINCT date FROM sets WHERE user_id=? AND date < ? ORDER BY date DESC LIMIT ?").all(u.id, before && isRealDate(before) ? before : "9999-12-31", PAGE + 1) as { date: string }[]).map((r) => r.date);
+    const page = dates.slice(0, PAGE);
+    const rows = page.length ? (db.prepare(`SELECT * FROM sets WHERE user_id=? AND date IN (${page.map(() => "?").join(",")}) ORDER BY created_at`).all(u.id, ...page) as SetRow[]) : [];
+    return c.json({ days: byDayAndGroup(u.id, rows), more: dates.length > PAGE });
+  });
+
+  // ---- Insights: the bigger picture ----
+  api.get("/insights", (c) => {
+    const u = c.get("user");
+    const today = validDay(c.req.query("today"));
+    return c.json(buildInsights(db, u.id, today, exercisesFor(u.id)));
   });
 
   // ---- Progress: every exercise you've done, and how it's going ----

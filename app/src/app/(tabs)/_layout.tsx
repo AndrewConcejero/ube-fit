@@ -19,7 +19,9 @@ export default function TabsLayout() {
 
 const ITEMS: Record<string, { icon: string; label: string }> = {
   index: { icon: "🏠", label: "Home" },
+  history: { icon: "🗓️", label: "History" },
   progress: { icon: "📈", label: "Progress" },
+  insights: { icon: "📊", label: "Insights" },
   me: { icon: "🙂", label: "Me" },
 };
 
@@ -67,7 +69,9 @@ function SignedInTabs() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: "Home", headerRight: side ? undefined : () => <View style={{ paddingRight: 12 }}><Splitty scene="logo" size={34} animate={false} /></View> }} />
+      <Tabs.Screen name="history" options={{ title: "History" }} />
       <Tabs.Screen name="progress" options={{ title: "Progress" }} />
+      <Tabs.Screen name="insights" options={{ title: "Insights" }} />
       <Tabs.Screen name="me" options={{ title: "Me" }} />
     </Tabs>
   );

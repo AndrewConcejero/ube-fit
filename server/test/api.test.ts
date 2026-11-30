@@ -75,6 +75,28 @@ test("log a week, see the goal, the streak and the progress", async () => {
   assert.deepEqual(detail.chart.map((c: any) => c.value), [60, 62.5]);
   assert.equal(detail.sessions[0].sets.length, 3);
 
+  // groups, history by day then muscle group, insights
+  const exs = (await as("/exercises")).json;
+  assert.equal(exs.groups.length, 5);
+  assert.equal(exs.exercises.find((e: any) => e.id === "swim").group, "cardio");
+  assert.equal(exs.exercises.find((e: any) => e.id === x).group, "cardio"); // own cardio exercise, no group given
+  const legs = (await as("/exercises", { name: "Calf raise", kind: "reps", group: "legs" })).json.id;
+  await as("/sets", { exercise: legs, date: "2026-11-28", sets: [{ reps: 20 }] });
+  const hist = (await as("/history")).json;
+  assert.equal(hist.more, false);
+  assert.deepEqual(hist.days.map((d: any) => d.date), ["2026-11-28", "2026-11-24", "2026-11-19", "2026-11-16"]);
+  assert.deepEqual(hist.days[0].groups.map((g: any) => g.id), ["legs", "cardio"]);
+  assert.equal(hist.days[0].groups[0].exercises[0].name, "Calf raise");
+  assert.equal((await as("/history?before=2026-11-20")).json.days.length, 2);
+  const ins = (await as("/insights?today=2026-11-28")).json;
+  assert.equal(ins.weeks.length, 12);
+  assert.deepEqual(ins.weeks.slice(-2).map((w: any) => [w.done, w.goal]), [[2, 2], [2, 3]]);
+  assert.equal(ins.groups.find((g: any) => g.id === "chest").sets, 6);
+  assert.equal(ins.month.now.workouts, 4);
+  assert.equal(ins.month.now.kgLifted, 60 * 8 * 3 + 62.5 * 8 * 3);
+  assert.equal(ins.improved.name, "Bench press");
+  assert.ok(ins.comments.length > 0);
+  assert.ok(ins.comments.every((cm: any) => !/undefined|NaN|[{}]/.test(cm.text)), JSON.stringify(ins.comments));
   // deleting a set
   const id = detail.sessions[0].sets[0].id;
   assert.equal((await as(`/sets/${id}`, undefined, "DELETE")).status, 200);
