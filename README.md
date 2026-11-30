@@ -17,7 +17,8 @@ Work out, log it in a tap, and watch yourself get stronger with Splitty. Third a
 - **Muscle groups** (`GROUPS` in `server/src/exercises.ts`): five, Chest & shoulders, Back & arms, Legs, Core, Cardio. The picker, History and Insights all use them. Swimming sits under Cardio but still tracks pace per 100 m. Your own exercises pick a group too.
 - **History tab**: every workout day, newest first, split by muscle group, then exercise. Two weeks of workout days at a time (`GET /history?before=`). Home shows the last three.
 - **Insights tab** (`server/src/insights.ts`): Splitty's take in plain words, this month vs last, the last 12 weeks against the goal, muscle balance over 30 days with a flag for a group skipped 10+ days, which weekdays you train, and the most improved exercise.
-- 27 built-in exercises across weights, bodyweight, holds, cardio and swimming (`server/src/exercises.ts`), plus your own (name + what you track).
+- **24 built-in exercises** (`server/src/exercises.ts`), a short list on purpose: the common staples, about five per muscle group (four for core). Retired ones (dips, bodyweight squats, hip thrust, wall sit, burpees) stay only for people who logged them. Anything else can be added as your own.
+- **What to try next** (`nextTarget` in `server/src/progress.ts`): double progression, per the ACSM 2009 position stand and NSCA/NASM practice. Work in 8 to 12 reps; bring every working set up to the top of the range first (warm-up sets at a lower weight don't count); then add about 5% (legs 7.5%) in 1.25 kg steps and go back to 8. Bodyweight: one more rep per set. Holds: +5 s, a harder variation past 90 s. Runs and swims: about 10% further at an easy pace rather than a faster pace every time.
 
 ## Where it lives
 

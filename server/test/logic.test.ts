@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EXERCISES } from "../src/exercises.ts";
 import { parseLine } from "../src/parser.ts";
-import { compactSets, nextTarget, sessionsOf, sinceFirst, versus, type SetRow } from "../src/progress.ts";
+import { compactSets, nextLoad, nextTarget, sessionsOf, sinceFirst, versus, type SetRow } from "../src/progress.ts";
 import { formOf, weekOf, weekStart, type Streak } from "../src/week.ts";
 import { headsUp } from "../src/voice.ts";
 import * as voice from "../src/voice.ts";
@@ -48,8 +48,6 @@ test("progress: sessions, personal bests, vs last time, next target", () => {
   assert.deepEqual(s.map((x) => [x.label, x.pr]), [["60 kg × 8", false], ["60 kg × 9", true], ["62.5 kg × 8", true], ["60 kg × 10", false]]);
   assert.equal(versus("weights", s[2], s[1])?.text, "+2.5 kg vs last time");
   assert.equal(versus("weights", s[1], s[0])?.text, "1 more rep at 60 kg");
-  assert.equal(nextTarget("weights", s[3]), "Try 62.5 kg × 8");
-  assert.equal(nextTarget("weights", s[2]), "Try 62.5 kg × 9");
 
   const runs = sessionsOf("cardio", [row("2026-11-01", null, null, 1800, 5000), row("2026-11-03", null, null, 1710, 5000)]);
   assert.deepEqual(runs.map((r) => [r.label, r.pr]), [["6:00/km", false], ["5:42/km", true]]);
@@ -118,4 +116,37 @@ test("sets are said once: the weight isn't repeated", () => {
   const s = sessionsOf("weights", [row("2026-11-01", 40, 8), row("2026-11-08", 45, 8)]);
   assert.equal(sinceFirst("weights", s[0], s[1]), "+5 kg");
   assert.equal(sinceFirst("weights", s[1], s[0]), null);
+});
+
+test("next target: double progression, small steps (ACSM: +2 to 10% once past the rep range)", () => {
+  const w = (weight_kg: number, reps: number) => ({ weight_kg, reps, seconds: null, meters: null });
+  // the screenshot's sets: a warm-up set doesn't count, and the weaker sets come up before the weight does
+  assert.equal(nextTarget("weights", [w(17.5, 10), w(17.5, 10), w(20, 10)]), "Try 20 kg × 11");
+  assert.equal(nextTarget("weights", [w(45, 10), w(45, 9), w(45, 8)]), "Try 45 kg × 10 on every set");
+  assert.equal(nextTarget("weights", [w(45, 10), w(45, 10), w(45, 10)]), "Try 45 kg × 11 on every set");
+  // every set at the top of 8 to 12: add about 5% (legs 7.5%), in 1.25 kg steps, back to 8 reps
+  assert.equal(nextTarget("weights", [w(45, 12), w(45, 12), w(45, 12)]), "Try 47.5 kg × 8");
+  assert.equal(nextTarget("weights", [w(17.5, 12)]), "Try 18.75 kg × 8");
+  assert.equal(nextTarget("weights", [w(100, 12), w(100, 12)], true), "Try 107.5 kg × 8");
+  for (const kgNow of [10, 17.5, 45, 60, 100, 140]) {
+    const up = (nextLoad(kgNow, false) - kgNow) / kgNow;
+    assert.ok(kgNow < 25 || (up >= 0.02 && up <= 0.1), `${kgNow} kg goes up ${Math.round(up * 100)}%`);
+  }
+  const r = (reps: number) => ({ weight_kg: null, reps, seconds: null, meters: null });
+  assert.equal(nextTarget("reps", [r(20), r(18)]), "Try 20 reps on every set");
+  assert.equal(nextTarget("reps", [r(12)]), "Try 13 reps");
+  assert.equal(nextTarget("hold", [{ weight_kg: null, reps: null, seconds: 60, meters: null }]), "Try 1:05");
+  // runs and swims: a little further at an easy pace, not a faster pace every time
+  assert.equal(nextTarget("cardio", [{ weight_kg: null, reps: null, seconds: 930, meters: 2000 }]), "Try 2.2 km at an easy pace");
+  assert.equal(nextTarget("swim", [{ weight_kg: null, reps: null, seconds: 900, meters: 500 }]), "Try 550 m at an easy pace");
+});
+
+test("the new exercises type in naturally", () => {
+  assert.deepEqual(p("hanging leg raise 3x10").sets, Array(3).fill({ reps: 10 }));
+  assert.deepEqual(p("side plank 45s").sets, [{ seconds: 45 }]);
+  assert.equal(p("crunches 3x20").ex, "situps");
+  assert.equal(p("sit ups 20").ex, "situps");
+  assert.equal(p("seated row 50kg 3x10").ex, "row");
+  assert.equal(p("rowing machine 2km 9:00").ex, "rower");
+  assert.equal(p("goblet squat 20kg 3x10").ex, "squat");
 });
