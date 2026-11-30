@@ -68,5 +68,16 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 );
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 `);
+  // added after launch: new columns for databases made before them (ALTER fails harmlessly when the column is there)
+  for (const col of [
+    "welcomed_at INTEGER",            // finished or skipped the first-run tour
+    "setup_hidden INTEGER NOT NULL DEFAULT 0",   // hid the Get set up checklist
+    "install_hidden INTEGER NOT NULL DEFAULT 0", // dismissed the add-to-home-screen suggestion
+    "installed_at INTEGER",           // opened from the home screen at least once
+  ]) {
+    try {
+      db.exec(`ALTER TABLE users ADD COLUMN ${col}`);
+    } catch {}
+  }
   return db;
 }

@@ -32,6 +32,7 @@ function Root() {
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Ube Fit" }} />
       <Stack.Screen name="exercise/[id]" options={{ title: "Progress" }} />
+      <Stack.Screen name="welcome" options={{ headerShown: false, title: "Welcome" }} />
     </Stack>
     {signedIn && <SavedToast />}
     {signedIn && <LogSheet />}

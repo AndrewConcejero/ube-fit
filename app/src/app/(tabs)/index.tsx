@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
-import { Btn, C, Card, Chip, H, Loading, Splitty, Tappable, haptic, s, useWide } from "../../design/src";
+import { Btn, C, Card, Chip, H, Loading, Sheet, Splitty, Tappable, haptic, s, useWide } from "../../design/src";
+import { SetupCard } from "../../components/SetupCard";
+import { isStandalone } from "../../lib/install";
+import { allowNotifications, reminderSupport } from "../../lib/reminders";
 import { FitSplitty } from "../../components/FitSplitty";
 import { GoalPicker, StreakCard, WeekCard } from "../../components/WeekCards";
 import { api, type Home } from "../../lib/api";
@@ -16,14 +19,32 @@ export default function HomeScreen() {
   // tap Splitty: a quip, and a little hop. -1 is his line about the week.
   const [quip, setQuip] = useState(-1);
   const [hops, setHops] = useState(0);
+  const [goalSheet, setGoalSheet] = useState(false);
   useEffect(() => {
     if (log.version) reload();
   }, [log.version]);
+  // new here: the tour first, once. Opened from the home screen: the checklist's optional step ticks itself.
+  const toured = useRef(false);
+  useEffect(() => {
+    if (!data) return;
+    if (!data.welcomed && !toured.current) {
+      toured.current = true;
+      router.push("/welcome");
+    }
+    if (!data.setup.installed && isStandalone()) put({ installed: true });
+  }, [data?.welcomed, data?.setup.installed]);
   if (!data) return <Loading error={error} onRetry={reload} />;
-  const setGoal = async (n: number) => {
-    await api("/me", { method: "PUT", body: { weeklyGoal: n, today: today() } });
+  async function put(body: object) {
+    await api("/me", { method: "PUT", body: { ...body, today: today() } }).catch(() => undefined);
     reload();
-  };
+  }
+  const setGoal = (n: number) => put({ weeklyGoal: n });
+  const reminders = () =>
+    reminderSupport() === "ok" ? allowNotifications(["headsup"]).then(reload).catch(() => router.push("/me")) : router.push("/me");
+  const setup = (part: "checklist" | "install") => (
+    <SetupCard part={part} setup={data.setup} week={data.week} onGoal={() => setGoalSheet(true)} onLog={() => log.show()} onReminders={reminders}
+      onHide={() => put({ hideSetup: true })} onHideInstall={() => put({ hideInstall: true })} onInstalled={() => put({ installed: true })} />
+  );
 
   const left = (
     <>
@@ -43,9 +64,16 @@ export default function HomeScreen() {
           </Text>
         </View>
       </View>
+      {setup("checklist")}
       {data.week.goal ? <WeekCard week={data.week} /> : <GoalPicker onPick={setGoal} />}
       {data.week.goal && <Btn label={data.week.days.find((d) => d.date === data.today)?.state === "done" ? "＋ Log more" : "💪 Log a workout"} onPress={() => log.show()} />}
       <StreakCard streak={data.streak} next={data.splitty.next} />
+      {setup("install")}
+      {goalSheet && (
+        <Sheet title="Weekly goal" onClose={() => setGoalSheet(false)}>
+          <GoalPicker current={data.week.goal} onPick={async (n) => (setGoalSheet(false), await setGoal(n))} />
+        </Sheet>
+      )}
     </>
   );
 

@@ -11,13 +11,15 @@ import { goalMetLine, homeLine, quipsFor, savedLine } from "./voice.ts";
 import { formOf, goalFor, setGoal, streakOf, warmUp, weekOf, weekStart, workoutDays } from "./week.ts";
 
 export type AppOptions = { db: Db; googleClientId?: string | null; googleKeys?: KeySource; devLogin?: boolean };
-type User = { id: string; email: string; name: string; picture: string | null; weekly_goal: number | null; remind_hour: number; notif_headsup: number; notif_daily: number; created_at: number };
+type User = { id: string; email: string; name: string; picture: string | null; weekly_goal: number | null; remind_hour: number; notif_headsup: number; notif_daily: number; created_at: number; welcomed_at: number | null; setup_hidden: number; install_hidden: number; installed_at: number | null };
 type Env = { Variables: { user: User } };
 type Ex = Known & { emoji: string; custom: boolean };
 
 const uid = (p: string) => p + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
 const SESSION_DAYS = 90;
 const MAX_SETS_PER_SAVE = 20;
+/** When the first-run tour shipped (people who signed up and logged before then skip it). */
+const TOUR_SINCE = Date.UTC(2026, 10, 30);
 
 class HttpError extends Error {
   constructor(public status: 400 | 401 | 404, message: string) {
@@ -101,7 +103,11 @@ export function createApp(opts: AppOptions) {
   });
   api.put("/me", async (c) => {
     const u = c.get("user");
-    const b = await c.req.json<{ weeklyGoal?: number; remindHour?: number; headsup?: boolean; daily?: boolean; today?: string }>();
+    const b = await c.req.json<{ weeklyGoal?: number; remindHour?: number; headsup?: boolean; daily?: boolean; today?: string; welcomed?: boolean; hideSetup?: boolean; hideInstall?: boolean; installed?: boolean }>();
+    if (b.welcomed) db.prepare("UPDATE users SET welcomed_at = COALESCE(welcomed_at, ?) WHERE id=?").run(Date.now(), u.id);
+    if (b.hideSetup) db.prepare("UPDATE users SET setup_hidden = 1 WHERE id=?").run(u.id);
+    if (b.hideInstall) db.prepare("UPDATE users SET install_hidden = 1 WHERE id=?").run(u.id);
+    if (b.installed) db.prepare("UPDATE users SET installed_at = COALESCE(installed_at, ?) WHERE id=?").run(Date.now(), u.id);
     if (b.weeklyGoal !== undefined) {
       const g = Number(b.weeklyGoal);
       if (!Number.isInteger(g) || g < 1 || g > 7) throw new HttpError(400, "Pick 1 to 7 workouts a week.");
@@ -262,7 +268,15 @@ export function createApp(opts: AppOptions) {
       for (const s of sessionsOf(e.kind, setsOf(u.id, id))) if (s.pr && s.date >= addDays(today, -30)) prs.push({ exercise: id, name: e.name, emoji: e.emoji, date: s.date, label: s.label });
     }
     prs.sort((a, b) => b.date.localeCompare(a.date));
-    return c.json({ today, week, streak, splitty, recent, prs: prs.slice(0, 5), totalDays: days.size });
+    // the Get set up checklist ticks itself off from real data
+    const devices = (db.prepare("SELECT COUNT(*) n FROM push_subscriptions WHERE user_id=?").get(u.id) as { n: number }).n;
+    const setup = {
+      goal: week.goal !== null, workout: days.size > 0, reminders: devices > 0, goalMet: streak.met > 0 || week.state === "met",
+      installed: !!u.installed_at, hidden: !!u.setup_hidden, installHidden: !!u.install_hidden,
+    };
+    // the tour is for new people: anyone who already logged workouts before it existed skips it
+    const welcomed = !!u.welcomed_at || (days.size > 0 && u.created_at < TOUR_SINCE);
+    return c.json({ today, week, streak, splitty, recent, prs: prs.slice(0, 5), totalDays: days.size, setup, welcomed });
   });
 
   // ---- Progress: every exercise you've done, and how it's going ----
