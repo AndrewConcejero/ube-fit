@@ -36,7 +36,14 @@ if (typeof addEventListener === "function") {
 }
 
 // ---- 1. what screens last loaded ----
-const CACHE = "ubefit.cache.";
+// Saved copies only count for the build that saved them: after a deploy, a screen's shape can change, and an old copy
+// could crash the new code (this happened once: a blank screen after an update). EXPO_PUBLIC_BUILD is stamped at build time.
+const ALL_CACHES = "ubefit.cache.";
+const CACHE = `${ALL_CACHES}${process.env.EXPO_PUBLIC_BUILD || "dev"}.`;
+// drop copies saved by older builds, so they don't take up the space
+try {
+  if (store) for (const k of Object.keys(store)) if (k.startsWith(ALL_CACHES) && !k.startsWith(CACHE)) store.removeItem(k);
+} catch {}
 const MAX_CHARS = 400_000;
 /** "today" changes every day and searches are endless: one slot per screen, not per day or per search. */
 const slot = (path: string) => (/[?&]q=/.test(path) ? null : CACHE + path.replace(/([?&]today=)\d{4}-\d{2}-\d{2}/, "$1"));
@@ -113,12 +120,19 @@ export async function flush(post: (w: Waiting) => Promise<void>): Promise<{ sent
   return out;
 }
 
+/** The error screen's Reload: throw away every saved copy of every screen (the sign-in stays). */
+export function forgetSavedScreens() {
+  try {
+    if (store) for (const k of Object.keys(store)) if (k.startsWith(ALL_CACHES)) store.removeItem(k);
+  } catch {}
+}
+
 /** Signing out: nothing of this person's stays on the device. */
 export function forgetEverything() {
   waiting = [];
   if (store) {
     try {
-      for (const k of Object.keys(store)) if (k.startsWith(CACHE) || k === OUTBOX) store.removeItem(k);
+      for (const k of Object.keys(store)) if (k.startsWith(ALL_CACHES) || k === OUTBOX) store.removeItem(k);
     } catch {}
   }
   tell();

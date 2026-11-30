@@ -12,9 +12,19 @@ import { dayLabel, shortDate, today } from "../../lib/format";
 import { useLog } from "../../lib/log";
 import { useLoad } from "../../lib/useLoad";
 
+const NO_SETUP: Home["setup"] = { goal: true, workout: true, reminders: true, goalMet: true, installed: true, hidden: true, installHidden: true };
+
+/** Fills in anything an older server or saved copy didn't have, so a missing field can never blank the screen. */
+function complete(h: Home | null): Home | null {
+  if (!h) return null;
+  return { ...h, setup: h.setup ?? NO_SETUP, welcomed: h.welcomed ?? true, splitty: { ...h.splitty, form: h.splitty?.form ?? "plain", label: h.splitty?.label ?? "", next: h.splitty?.next ?? null, quips: h.splitty?.quips ?? [] } };
+}
+
 export default function HomeScreen() {
   const log = useLog();
-  const { data, error, reload } = useLoad<Home>(`/home?today=${today()}`);
+  const loaded = useLoad<Home>(`/home?today=${today()}`);
+  const { error, reload } = loaded;
+  const data = complete(loaded.data);
   const wide = useWide();
   // tap Splitty: a quip, and a little hop. -1 is his line about the week.
   const [quip, setQuip] = useState(-1);
