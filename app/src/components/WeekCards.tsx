@@ -63,7 +63,7 @@ export function WeekCard({ week }: { week: Week }) {
 }
 
 /** Weeks in a row the goal was met, and the record so far. The last 8 weeks as little bars. */
-export function StreakCard({ streak }: { streak: Streak }) {
+export function StreakCard({ streak, next }: { streak: Streak; next?: string | null }) {
   if (!streak.total && !streak.history.length) return null;
   return (
     <Card style={{ gap: 12 }}>
@@ -93,6 +93,7 @@ export function StreakCard({ streak }: { streak: Streak }) {
           })}
         </View>
       )}
+      {next && <Text style={{ color: C.link, fontWeight: "800", textAlign: "center" }}>💪 {next}</Text>}
     </Card>
   );
 }

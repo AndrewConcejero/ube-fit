@@ -35,6 +35,13 @@ test("log a week, see the goal, the streak and the progress", async () => {
   assert.deepEqual([home.week.done, home.week.goal, home.week.need, home.week.daysLeft, home.week.state], [1, 3, 2, 2, "every-day"]);
   assert.deepEqual([home.streak.weeks, home.streak.met, home.streak.total], [1, 1, 1]);
   assert.equal(home.splitty.mood, "sweating");
+  // the checklist ticks itself off; the tour is remembered once finished
+  let st = (await as("/home?today=2026-11-28")).json;
+  assert.deepEqual([st.setup.goal, st.setup.workout, st.setup.reminders, st.setup.goalMet, st.setup.hidden], [true, true, false, true, false]);
+  assert.equal(st.welcomed, false);
+  await as("/me", { welcomed: true, hideSetup: true, installed: true }, "PUT");
+  st = (await as("/home?today=2026-11-28")).json;
+  assert.deepEqual([st.welcomed, st.setup.hidden, st.setup.installed], [true, true, true]);
   // a brand-new person starting on a Sunday: a warm-up, not a failure
   const fresh = await call("/auth/dev-login", { email: "new@example.com" });
   const nw = (p: string, b?: unknown, m?: string) => call(p, b, m, fresh.json.token);

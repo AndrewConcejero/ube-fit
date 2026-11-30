@@ -7,17 +7,19 @@ import { googleKeys, verifyGoogleIdToken, type KeySource } from "./google.ts";
 import { parseLine, type Known, type ParsedSet } from "./parser.ts";
 import { lowerIsBetter, nextTarget, sessionsOf, setLabel, versus, type Session, type SetRow } from "./progress.ts";
 import { TOPICS, TOPIC_COLUMN, vapidKeys, type Topic } from "./reminders.ts";
-import { homeLine, savedLine } from "./voice.ts";
-import { goalFor, setGoal, streakOf, warmUp, weekOf, weekStart, workoutDays } from "./week.ts";
+import { goalMetLine, homeLine, quipsFor, savedLine } from "./voice.ts";
+import { formOf, goalFor, setGoal, streakOf, warmUp, weekOf, weekStart, workoutDays } from "./week.ts";
 
 export type AppOptions = { db: Db; googleClientId?: string | null; googleKeys?: KeySource; devLogin?: boolean };
-type User = { id: string; email: string; name: string; picture: string | null; weekly_goal: number | null; remind_hour: number; notif_headsup: number; notif_daily: number; created_at: number };
+type User = { id: string; email: string; name: string; picture: string | null; weekly_goal: number | null; remind_hour: number; notif_headsup: number; notif_daily: number; created_at: number; welcomed_at: number | null; setup_hidden: number; install_hidden: number; installed_at: number | null };
 type Env = { Variables: { user: User } };
 type Ex = Known & { emoji: string; custom: boolean };
 
 const uid = (p: string) => p + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
 const SESSION_DAYS = 90;
 const MAX_SETS_PER_SAVE = 20;
+/** When the first-run tour shipped (people who signed up and logged before then skip it). */
+const TOUR_SINCE = Date.UTC(2026, 10, 30);
 
 class HttpError extends Error {
   constructor(public status: 400 | 401 | 404, message: string) {
@@ -101,7 +103,11 @@ export function createApp(opts: AppOptions) {
   });
   api.put("/me", async (c) => {
     const u = c.get("user");
-    const b = await c.req.json<{ weeklyGoal?: number; remindHour?: number; headsup?: boolean; daily?: boolean; today?: string }>();
+    const b = await c.req.json<{ weeklyGoal?: number; remindHour?: number; headsup?: boolean; daily?: boolean; today?: string; welcomed?: boolean; hideSetup?: boolean; hideInstall?: boolean; installed?: boolean }>();
+    if (b.welcomed) db.prepare("UPDATE users SET welcomed_at = COALESCE(welcomed_at, ?) WHERE id=?").run(Date.now(), u.id);
+    if (b.hideSetup) db.prepare("UPDATE users SET setup_hidden = 1 WHERE id=?").run(u.id);
+    if (b.hideInstall) db.prepare("UPDATE users SET install_hidden = 1 WHERE id=?").run(u.id);
+    if (b.installed) db.prepare("UPDATE users SET installed_at = COALESCE(installed_at, ?) WHERE id=?").run(Date.now(), u.id);
     if (b.weeklyGoal !== undefined) {
       const g = Number(b.weeklyGoal);
       if (!Number.isInteger(g) || g < 1 || g > 7) throw new HttpError(400, "Pick 1 to 7 workouts a week.");
@@ -187,11 +193,16 @@ export function createApp(opts: AppOptions) {
     const prBefore = before.find((s) => s.date === date)?.pr ?? false;
     const bestBefore = before.filter((s) => s.date !== date);
     const pr = bestBefore.length > 0 && today.pr && !prBefore;
-    const week = weekOf(workoutDays(db, u.id), goal, date);
+    const days = workoutDays(db, u.id);
+    const week = weekOf(days, goal, date);
+    const justMet = !metBefore && week.state === "met";
+    // first time with this exercise: null; otherwise whether it beat last time, and whether it matched exactly
+    const up = last ? (vs?.up ?? false) : null;
+    const line = justMet ? goalMetLine(streakOf(db, u.id, date, days).weeks, ids[0]) : savedLine(pr, up, ids[0], !!vs?.text.startsWith("Same"));
     return {
       ids, exercise: { id: ex.id, name: ex.name, emoji: ex.emoji }, date, label: `${clean.length > 1 ? `${clean.length} sets of ` : ""}${setLabel(ex.kind, clean[0])}`,
-      pr, vs: vs?.text ?? null, up: vs?.up ?? null, line: savedLine(pr, vs?.up ?? null, ids[0]),
-      week: { done: week.done, goal: week.goal, justMet: !metBefore && week.state === "met" },
+      pr, vs: vs?.text ?? null, up: vs?.up ?? null, line,
+      week: { done: week.done, goal: week.goal, justMet },
     };
   };
 
@@ -230,7 +241,8 @@ export function createApp(opts: AppOptions) {
     const days = workoutDays(db, u.id);
     const week = warmUp(weekOf(days, goalFor(db, u.id, weekStart(today)) ?? u.weekly_goal, today), [...days].sort()[0]);
     const streak = streakOf(db, u.id, today, days);
-    const splitty = homeLine(week, streak, days.has(today), u.id + today);
+    const shape = formOf(streak, week);
+    const splitty = { ...homeLine(week, streak, days.has(today), u.id + today, shape.form), ...shape, quips: quipsFor(shape.form, u.id + today) };
     const all = exercisesFor(u.id);
     const exOf = new Map(all.map((e) => [e.id, e]));
     const recentRows = db.prepare("SELECT * FROM sets WHERE user_id=? AND date>=? ORDER BY date DESC, created_at").all(u.id, addDays(today, -13)) as SetRow[];
@@ -256,7 +268,15 @@ export function createApp(opts: AppOptions) {
       for (const s of sessionsOf(e.kind, setsOf(u.id, id))) if (s.pr && s.date >= addDays(today, -30)) prs.push({ exercise: id, name: e.name, emoji: e.emoji, date: s.date, label: s.label });
     }
     prs.sort((a, b) => b.date.localeCompare(a.date));
-    return c.json({ today, week, streak, splitty, recent, prs: prs.slice(0, 5), totalDays: days.size });
+    // the Get set up checklist ticks itself off from real data
+    const devices = (db.prepare("SELECT COUNT(*) n FROM push_subscriptions WHERE user_id=?").get(u.id) as { n: number }).n;
+    const setup = {
+      goal: week.goal !== null, workout: days.size > 0, reminders: devices > 0, goalMet: streak.met > 0 || week.state === "met",
+      installed: !!u.installed_at, hidden: !!u.setup_hidden, installHidden: !!u.install_hidden,
+    };
+    // the tour is for new people: anyone who already logged workouts before it existed skips it
+    const welcomed = !!u.welcomed_at || (days.size > 0 && u.created_at < TOUR_SINCE);
+    return c.json({ today, week, streak, splitty, recent, prs: prs.slice(0, 5), totalDays: days.size, setup, welcomed });
   });
 
   // ---- Progress: every exercise you've done, and how it's going ----

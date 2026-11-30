@@ -11,7 +11,7 @@ export type Week = {
   start: string; goal: number | null; done: number; need: number; daysLeft: number; state: WeekState;
   days: { date: string; state: DayState }[];
 };
-export type Streak = { weeks: number; best: number; met: number; total: number; history: { start: string; done: number; goal: number; met: boolean }[] };
+export type Streak = { weeks: number; best: number; met: number; total: number; /** weeks in a row missed, up to last week */ missed: number; history: { start: string; done: number; goal: number; met: boolean }[] };
 
 export const weekStart = (d: string) => addDays(d, -((weekday(d) + 6) % 7));
 
@@ -60,7 +60,7 @@ export function weekOf(days: Set<string>, goal: number | null, today: string): W
 export function streakOf(db: Db, userId: string, today: string, days = workoutDays(db, userId)): Streak {
   const thisWeek = weekStart(today);
   const first = [...days].sort()[0];
-  if (!first) return { weeks: 0, best: 0, met: 0, total: 0, history: [] };
+  if (!first) return { weeks: 0, best: 0, met: 0, total: 0, missed: 0, history: [] };
   const history: Streak["history"] = [];
   for (let w = weekStart(first); w <= thisWeek; w = addDays(w, 7)) {
     const goal = goalFor(db, userId, w) ?? 0;
@@ -73,11 +73,45 @@ export function streakOf(db: Db, userId: string, today: string, days = workoutDa
   const judged = history.filter((h, i) => (h.start < thisWeek && i > 0) || h.met);
   let weeks = 0;
   for (let i = judged.length - 1; i >= 0 && judged[i].met; i--) weeks++;
+  let missed = 0;
+  for (let i = judged.length - 1; i >= 0 && !judged[i].met; i--) missed++;
   let best = 0;
   let run = 0;
   for (const h of judged) {
     run = h.met ? run + 1 : 0;
     best = Math.max(best, run);
   }
-  return { weeks, best, met: judged.filter((h) => h.met).length, total: judged.length, history: history.slice(-8) };
+  return { weeks, best, met: judged.filter((h) => h.met).length, total: judged.length, missed, history: history.slice(-8) };
+}
+
+// ---- Splitty's shape ----
+// Weeks in a row make Splitty buffer; weeks missed in a row wear him down, all the way to a ghost.
+// Every workout this week heals him one step, so coming back always shows.
+export type Form = "plain" | "fresh" | "toned" | "buff" | "jacked" | "legend" | "sad" | "crying" | "frail" | "skeleton" | "dusting" | "ghost";
+export const BUFF_LADDER: { form: Form; from: number; label: string }[] = [
+  { form: "legend", from: 12, label: "Legend" },
+  { form: "jacked", from: 8, label: "Jacked" },
+  { form: "buff", from: 4, label: "Buff" },
+  { form: "toned", from: 2, label: "Toned" },
+  { form: "fresh", from: 1, label: "Warmed up" },
+];
+export const DECAY_LADDER: { form: Form; from: number; label: string }[] = [
+  { form: "ghost", from: 6, label: "Ghost of gains past" },
+  { form: "dusting", from: 5, label: "Crumbling" },
+  { form: "skeleton", from: 4, label: "Skin and bones" },
+  { form: "frail", from: 3, label: "Frail" },
+  { form: "crying", from: 2, label: "Out of shape" },
+  { form: "sad", from: 1, label: "Missing you" },
+];
+
+export function formOf(streak: Streak, week: Week): { form: Form; label: string; next: string | null } {
+  if (streak.weeks > 0) {
+    const i = BUFF_LADDER.findIndex((l) => streak.weeks >= l.from);
+    const up = BUFF_LADDER[i - 1];
+    return { form: BUFF_LADDER[i].form, label: BUFF_LADDER[i].label, next: up ? `Next for Splitty: ${up.label} at ${up.from} weeks in a row` : "Splitty is at his peak. Keep the crown!" };
+  }
+  const steps = Math.max(0, streak.missed - week.done);
+  const d = DECAY_LADDER.find((l) => steps >= l.from);
+  if (!d) return { form: "plain", label: "", next: "Meet this week's goal and Splitty starts getting buff" };
+  return { form: d.form, label: d.label, next: "Every workout this week brings Splitty back a step" };
 }

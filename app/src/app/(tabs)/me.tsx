@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { router } from "expo-router";
 import { Image, ScrollView, Switch, Text, View } from "react-native";
 import { Btn, C, Card, H, Loading, Tappable, s, setThemePref, themePref, useWide } from "../../design/src";
 import { InstallButton } from "../../components/InstallApp";
@@ -114,7 +115,8 @@ export default function MeScreen() {
         ))}
       </View>
 
-      <Btn kind="ghost" label="Sign out" onPress={signOut} style={{ marginTop: 20 }} />
+      <Btn kind="ghost" label="👋 Take the tour again" onPress={() => router.push("/welcome")} style={{ marginTop: 20 }} />
+      <Btn kind="ghost" label="Sign out" onPress={signOut} />
       <Text style={[s.meta, { textAlign: "center" }]}>Ube Fit, part of the Ube family with Ube Track and Ube Split.</Text>
     </ScrollView>
   );

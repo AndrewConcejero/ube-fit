@@ -59,9 +59,15 @@ export type WeekState = "met" | "on-track" | "tight" | "every-day" | "out-of-rea
 export type Week = { start: string; goal: number | null; done: number; need: number; daysLeft: number; state: WeekState; days: { date: string; state: "done" | "missed" | "today" | "ahead" }[] };
 export type Streak = { weeks: number; best: number; met: number; total: number; history: { start: string; done: number; goal: number; met: boolean }[] };
 export type Home = {
-  today: string; week: Week; streak: Streak; splitty: { mood: Mood; line: string }; totalDays: number;
+  today: string; week: Week; streak: Streak; totalDays: number;
+  /** Splitty's line, and his shape from the streak: buffer with weeks in a row, wasting away with weeks missed */
+  splitty: { mood: Mood; line: string; form: import("../components/FitSplitty").Form; label: string; next: string | null; quips: string[] };
   recent: { date: string; exercises: { id: string; name: string; emoji: string; sets: SetOut[] }[] }[];
   prs: { exercise: string; name: string; emoji: string; date: string; label: string }[];
+  /** the Get set up checklist, ticked from real data */
+  setup: { goal: boolean; workout: boolean; reminders: boolean; goalMet: boolean; installed: boolean; hidden: boolean; installHidden: boolean };
+  /** finished or skipped the first-run tour */
+  welcomed: boolean;
 };
 export type Saved = { ids: string[]; exercise: { id: string; name: string; emoji: string }; date: string; label: string; pr: boolean; vs: string | null; up: boolean | null; line: string; week: { done: number; goal: number | null; justMet: boolean } };
 export type Needs = { exercise: string | null; sets: SetIn[]; missing: string[]; date: string };

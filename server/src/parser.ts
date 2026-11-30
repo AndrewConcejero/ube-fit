@@ -76,8 +76,8 @@ export function readMeters(t: string, swim: boolean): { meters: number; rest: st
 }
 
 function dayOffsetOf(t: string): { offset: number; rest: string } {
-  if (/\byesterday\b|\bkahapon\b/.test(t)) return { offset: -1, rest: t.replace(/\byesterday\b|\bkahapon\b/, " ") };
-  return { offset: 0, rest: t.replace(/\btoday\b|\bngayon\b/, " ") };
+  if (/\byesterday\b/.test(t)) return { offset: -1, rest: t.replace(/\byesterday\b/, " ") };
+  return { offset: 0, rest: t.replace(/\btoday\b/, " ") };
 }
 
 export function parseLine(input: string, known: Known[]): Parsed {

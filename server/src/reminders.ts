@@ -1,11 +1,12 @@
 import webpush from "web-push";
 import type { Db } from "./db.ts";
-import { manilaToday } from "./dates.ts";
-import { dailyNudge, headsUp } from "./voice.ts";
-import { goalFor, streakOf, weekOf, weekStart, workoutDays } from "./week.ts";
+import { manilaToday, weekday } from "./dates.ts";
+import { comeback, dailyNudge, headsUp } from "./voice.ts";
+import { formOf, goalFor, streakOf, weekOf, weekStart, workoutDays } from "./week.ts";
 
 // Splitty's pushes, at the hour each person picks (Manila time), one a day at most, never on a day they already worked out:
 //  - headsup (on by default): only when the week gets tight. "Only 2 days left and 2 workouts to go. Still on for 3?"
+//    Also, when weeks have been missed and Splitty is wasting away, a comeback nudge on Wednesdays and Saturdays.
 //  - daily (off by default): any day the week isn't done yet.
 // Works on Android, desktop, and on iPhone once the app is on the home screen (iOS 16.4+).
 
@@ -36,8 +37,11 @@ export function reminderFor(db: Db, userId: string, today: string): string | nul
   if (days.has(today)) return null;
   const week = weekOf(days, goalFor(db, userId, weekStart(today)), today);
   const seed = userId + today;
-  const tight = u.h ? headsUp(week, streakOf(db, userId, today, days), seed) : null;
-  return tight ?? (u.d ? dailyNudge(week, seed) : null);
+  const streak = streakOf(db, userId, today, days);
+  const tight = u.h ? headsUp(week, streak, seed) : null;
+  // Splitty wasting away (weeks missed) and nothing logged this week: he says so on Wednesdays and Saturdays
+  const wasting = u.h && week.done === 0 && [3, 6].includes(weekday(today)) ? comeback(formOf(streak, week).form, seed) : null;
+  return tight ?? wasting ?? (u.d ? dailyNudge(week, seed) : null);
 }
 
 /** Run several times an hour; sends to people whose hour it is. No hour: everyone (tests). Returns how many went out. */
