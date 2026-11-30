@@ -16,6 +16,13 @@ type Log = {
 };
 const Ctx = createContext<Log>(null as unknown as Log);
 
+/**
+ * Set the moment the tour ends, so Home never sends someone back to it from an older copy of their data.
+ * `logNext`: the tour ended with "Log my first workout". Home opens the log sheet once it's back on screen; opening it
+ * before the tour has closed doesn't work, because closing the tour goes back in history, and going back closes sheets.
+ */
+export const tour = { done: false, logNext: false };
+
 export function LogProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<Open>(null);
   const [saved, setSaved] = useState<Saved | null>(null);

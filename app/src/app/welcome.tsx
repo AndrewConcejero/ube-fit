@@ -6,7 +6,7 @@ import { FitSplitty, type Form } from "../components/FitSplitty";
 import { LogPreview } from "../components/LandingPreviews";
 import { api } from "../lib/api";
 import { hourLabel, today } from "../lib/format";
-import { useLog } from "../lib/log";
+import { tour, useLog } from "../lib/log";
 import { allowNotifications, reminderSupport } from "../lib/reminders";
 
 // The first-run tour, same shape as Ube Track's and Ube Split's, but it sets you up as it goes:
@@ -58,17 +58,21 @@ export default function Welcome() {
   const support = reminderSupport();
 
   const save = (body: object) => api("/me", { method: "PUT", body: { ...body, today: today() } }).catch(() => undefined);
-  const next = async () => {
-    if (step === "goal") await save({ weeklyGoal: goal });
-    if (step === "remind") await save({ remindHour: hour });
+  // saves go in the background, so a slow signal never holds up the tour
+  const next = () => {
+    if (step === "goal") save({ weeklyGoal: goal });
+    if (step === "remind") save({ remindHour: hour });
     setNote(null);
     setI(i + 1);
   };
-  const finish = async (logNow: boolean) => {
-    await save({ welcomed: true }); // worst case, the tour shows once more
+  // Nothing here waits on the network: on a weak signal the save can take a while, and the button must just work.
+  // "Log my first workout" is handed to Home, which opens the log sheet once the tour has closed (see `tour` in log.tsx).
+  const finish = (logNow: boolean) => {
+    tour.done = true;
+    tour.logNext = logNow;
+    save({ welcomed: true }); // in the background; worst case, the tour shows once more next time
     if (router.canGoBack()) router.back();
     else router.replace("/");
-    if (logNow) setTimeout(() => log.show(), 350);
   };
   const turnOn = async () => {
     setRemind("busy");

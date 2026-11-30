@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { Btn, C, Card, Chip, H, Loading, Sheet, Splitty, Tappable, haptic, s, useWide } from "../../design/src";
 import { SetupCard } from "../../components/SetupCard";
+import { DayCard } from "../../components/DayCard";
 import { isStandalone } from "../../lib/install";
 import { allowNotifications, reminderSupport } from "../../lib/reminders";
 import { FitSplitty } from "../../components/FitSplitty";
 import { GoalPicker, StreakCard, WeekCard } from "../../components/WeekCards";
 import { api, type Home } from "../../lib/api";
 import { dayLabel, shortDate, today } from "../../lib/format";
-import { useLog } from "../../lib/log";
+import { tour, useLog } from "../../lib/log";
 import { useLoad } from "../../lib/useLoad";
 
 const NO_SETUP: Home["setup"] = { goal: true, workout: true, reminders: true, goalMet: true, installed: true, hidden: true, installHidden: true };
@@ -35,9 +36,18 @@ export default function HomeScreen() {
   }, [log.version]);
   // new here: the tour first, once. Opened from the home screen: the checklist's optional step ticks itself.
   const toured = useRef(false);
+  // back from the tour's "Log my first workout": open the log sheet now that the tour has closed
+  useFocusEffect(
+    useCallback(() => {
+      if (!tour.logNext) return;
+      tour.logNext = false;
+      const t = setTimeout(() => log.show(), 250);
+      return () => clearTimeout(t);
+    }, [log]),
+  );
   useEffect(() => {
     if (!data) return;
-    if (!data.welcomed && !toured.current) {
+    if (!data.welcomed && !toured.current && !tour.done) {
       toured.current = true;
       router.push("/welcome");
     }
@@ -76,7 +86,6 @@ export default function HomeScreen() {
       </View>
       {setup("checklist")}
       {data.week.goal ? <WeekCard week={data.week} /> : <GoalPicker onPick={setGoal} />}
-      {data.week.goal && <Btn label={data.week.days.find((d) => d.date === data.today)?.state === "done" ? "＋ Log more" : "💪 Log a workout"} onPress={() => log.show()} />}
       <StreakCard streak={data.streak} next={data.splitty.next} />
       {setup("install")}
       {goalSheet && (
@@ -113,21 +122,10 @@ export default function HomeScreen() {
           <Text style={[s.meta, { textAlign: "center" }]}>Tap + after your next set, run or swim. Next time, Splitty starts you from last time's numbers.</Text>
         </Card>
       ) : (
-        data.recent.map((d) => (
-          <Card key={d.date} style={{ gap: 10 }}>
-            <Text style={{ color: C.sub, fontWeight: "900" }}>{dayLabel(d.date, data.today)}</Text>
-            {d.exercises.map((e) => (
-              <Tappable key={e.id} label={`${e.name} progress`} onPress={() => router.push(`/exercise/${e.id}`)} style={[s.row, { gap: 10, alignItems: "flex-start" }]}>
-                <Text style={{ fontSize: 26 }}>{e.emoji}</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.name}>{e.name}</Text>
-                  <Text style={[s.meta, s.money]}>{summarize(e.sets.map((x) => x.label))}</Text>
-                </View>
-                <Text style={{ color: C.faint, fontSize: 18 }}>›</Text>
-              </Tappable>
-            ))}
-          </Card>
-        ))
+        <>
+          {data.recent.map((d) => <DayCard key={d.date} day={d} today={data.today} />)}
+          <Btn kind="ghost" label="See all history" onPress={() => router.push("/history")} />
+        </>
       )}
     </>
   );
@@ -147,15 +145,4 @@ export default function HomeScreen() {
       )}
     </ScrollView>
   );
-}
-
-/** "60 kg × 8, 60 kg × 8, 60 kg × 7" reads better as "60 kg × 8 ×2 · 60 kg × 7". */
-function summarize(labels: string[]) {
-  const out: { l: string; n: number }[] = [];
-  for (const l of labels) {
-    const last = out[out.length - 1];
-    if (last && last.l === l) last.n++;
-    else out.push({ l, n: 1 });
-  }
-  return out.map((o) => (o.n > 1 ? `${o.n} sets of ${o.l}` : o.l)).join(" · ");
 }

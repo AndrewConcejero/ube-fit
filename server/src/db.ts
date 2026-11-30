@@ -79,5 +79,9 @@ CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
       db.exec(`ALTER TABLE users ADD COLUMN ${col}`);
     } catch {}
   }
+  // the muscle group of a person's own exercise (null for ones made before groups: worked out from what they track)
+  try {
+    db.exec("ALTER TABLE custom_exercises ADD COLUMN grp TEXT");
+  } catch {}
   return db;
 }

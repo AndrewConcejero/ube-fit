@@ -1,27 +1,40 @@
 import { useEffect, useMemo, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { Btn, C, Sheet, Tappable, s } from "../design/src";
-import { api, type Exercise, type Kind, type Saved, type SetIn } from "../lib/api";
+import { GROUPS, api, type Exercise, type Group, type Kind, type Saved, type SetIn } from "../lib/api";
 import { addDays, clock, today } from "../lib/format";
 import { useLog } from "../lib/log";
 import { recall, remember } from "../lib/offline";
 import { Stepper } from "./Stepper";
 
-const GROUPS: { kind: Kind; title: string }[] = [
-  { kind: "weights", title: "🏋️ Weights" },
-  { kind: "reps", title: "🤸 Bodyweight" },
-  { kind: "hold", title: "⏱️ Holds" },
-  { kind: "cardio", title: "🏃 Cardio" },
-  { kind: "swim", title: "🏊 Swim" },
+/** What an exercise of your own tracks. Swimming is its own kind (pace per 100 m) but sits under Cardio. */
+const TRACKS: { kind: Kind; label: string }[] = [
+  { kind: "weights", label: "🏋️ Weight × reps" },
+  { kind: "reps", label: "🤸 Reps" },
+  { kind: "hold", label: "⏱️ Time held" },
+  { kind: "cardio", label: "🏃 Distance + time" },
+  { kind: "swim", label: "🏊 Swim laps + time" },
 ];
-const KIND_LABEL: Record<Kind, string> = { weights: "Weight × reps", reps: "Reps", hold: "Time held", cardio: "Distance + time", swim: "Distance + time" };
 
-/** "1:30" or "90" → seconds. */
-const parseClock = (t: string) => {
-  const p = t.trim().split(":").map(Number);
-  if (p.some((n) => !Number.isFinite(n))) return NaN;
-  return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length === 2 ? p[0] * 60 + p[1] : p[0];
+/**
+ * Typed time → seconds. "1:30" works, and so does the number pad with no colon: "430" is 4:30, "12500" is 1:25:00.
+ * One or two digits alone are minutes for a run or swim ("45"), seconds for a hold ("90").
+ */
+const clockParser = (shortIsSeconds: boolean) => (t: string) => {
+  const s = t.trim();
+  if (s.includes(":")) {
+    const p = s.split(":").map(Number);
+    if (p.some((n) => !Number.isFinite(n))) return NaN;
+    return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1];
+  }
+  if (!/^\d+$/.test(s)) return NaN;
+  if (s.length <= 2) return Number(s) * (shortIsSeconds ? 1 : 60);
+  const sec = Number(s.slice(-2));
+  const rest = s.slice(0, -2);
+  return rest.length > 2 ? Number(rest.slice(0, -2)) * 3600 + Number(rest.slice(-2)) * 60 + sec : Number(rest) * 60 + sec;
 };
+const parseHold = clockParser(true);
+const parseRun = clockParser(false);
 
 type Vals = { weight: number; reps: number; sets: number; seconds: number; meters: number };
 const startFrom = (e: Exercise, given?: SetIn, count?: number): Vals => {
@@ -161,10 +174,10 @@ function Picker({ list, onPick, onAdd }: { list: Exercise[]; onPick: (e: Exercis
         </>
       )}
       {GROUPS.map((g) => {
-        const items = list.filter((e) => e.kind === g.kind && !recent.includes(e));
+        const items = list.filter((e) => (e.group ?? "cardio") === g.id && !recent.includes(e));
         return items.length ? (
-          <View key={g.kind} style={{ gap: 10 }}>
-            <Text style={s.h}>{g.title}</Text>
+          <View key={g.id} style={{ gap: 10 }}>
+            <Text style={s.h}>{g.emoji} {g.name}</Text>
             {grid(items)}
           </View>
         ) : null;
@@ -196,10 +209,10 @@ function SetCard({ e, vals, setVals, date, setDate, note, error, onSave, onBack 
 
       {e.kind === "weights" && <Stepper label="Weight" unit="kg" value={vals.weight} step={2.5} max={1000} onChange={set("weight")} />}
       {(e.kind === "weights" || e.kind === "reps") && <Stepper label="Reps" value={vals.reps} step={1} min={1} max={1000} keyboard="number-pad" onChange={set("reps")} />}
-      {e.kind === "hold" && <Stepper label="Time held" unit="min:sec" value={vals.seconds} step={5} min={5} max={3600} format={clock} parse={parseClock} keyboard="numbers-and-punctuation" onChange={set("seconds")} />}
+      {e.kind === "hold" && <Stepper label="Time held" unit="min:sec" value={vals.seconds} step={5} min={5} max={3600} format={clock} parse={parseHold} keyboard="number-pad" onChange={set("seconds")} />}
       {e.kind === "cardio" && <Stepper label="Distance" unit="km" value={vals.meters / 1000} step={0.5} min={0} max={500} onChange={(n) => set("meters")(Math.round(n * 1000))} />}
       {e.kind === "swim" && <Stepper label="Distance" unit="meters (one lap = 25 m)" value={vals.meters} step={25} min={0} max={20000} keyboard="number-pad" onChange={set("meters")} />}
-      {(e.kind === "cardio" || e.kind === "swim") && <Stepper label="Time" unit="min:sec" value={vals.seconds} step={e.kind === "swim" ? 15 : 30} min={0} max={86400} format={clock} parse={parseClock} keyboard="numbers-and-punctuation" onChange={set("seconds")} />}
+      {(e.kind === "cardio" || e.kind === "swim") && <Stepper label="Time" unit="min:sec" value={vals.seconds} step={e.kind === "swim" ? 15 : 30} min={0} max={86400} format={clock} parse={parseRun} keyboard="number-pad" onChange={set("seconds")} />}
       {pace && <Text style={[s.display, { textAlign: "center", color: C.link, fontSize: 20 }]}>Pace {pace}</Text>}
       {(e.kind === "weights" || e.kind === "reps" || e.kind === "hold") && <Stepper label="Sets" value={vals.sets} step={1} min={1} max={20} keyboard="number-pad" onChange={set("sets")} />}
 
@@ -223,6 +236,13 @@ function SetCard({ e, vals, setVals, date, setDate, note, error, onSave, onBack 
 function AddOwn({ name: start, onDone, onCancel }: { name: string; onDone: (id: string) => unknown; onCancel: () => void }) {
   const [name, setName] = useState(start.replace(/[\d.:]+\s*\w*/g, "").trim());
   const [kind, setKind] = useState<Kind | null>(null);
+  const [group, setGroup] = useState<Group | null>(null);
+  const chip = (on: boolean, label: string, onPress: () => void) => (
+    <Tappable key={label} role="radio" selected={on} label={label} onPress={onPress}
+      style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, backgroundColor: on ? C.primary : C.soft }}>
+      <Text style={{ fontWeight: "800", color: on ? "#fff" : C.link }}>{label}</Text>
+    </Tappable>
+  );
   const [error, setError] = useState<string | null>(null);
   return (
     <View style={{ gap: 14 }}>
@@ -230,17 +250,19 @@ function AddOwn({ name: start, onDone, onCancel }: { name: string; onDone: (id: 
       <TextInput value={name} onChangeText={setName} placeholder="e.g. Zumba, Kettlebell swing" placeholderTextColor={C.faint} style={s.input} />
       <Text style={s.name}>What do you track?</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {GROUPS.map((g) => (
-          <Tappable key={g.kind} role="radio" selected={kind === g.kind} label={KIND_LABEL[g.kind]} onPress={() => setKind(g.kind)}
-            style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, backgroundColor: kind === g.kind ? C.primary : C.soft }}>
-            <Text style={{ fontWeight: "800", color: kind === g.kind ? "#fff" : C.link }}>{g.title.split(" ")[0]} {KIND_LABEL[g.kind]}</Text>
-          </Tappable>
-        ))}
+        {TRACKS.map((t) => chip(kind === t.kind, t.label, () => {
+          setKind(t.kind);
+          if (t.kind === "cardio" || t.kind === "swim") setGroup("cardio");
+        }))}
+      </View>
+      <Text style={s.name}>Which muscle group?</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {GROUPS.map((g) => chip(group === g.id, `${g.emoji} ${g.name}`, () => setGroup(g.id)))}
       </View>
       {error && <Text style={{ color: C.owe, fontWeight: "700" }}>{error}</Text>}
-      <Btn label="Add it" disabled={!name.trim() || !kind} onPress={async () => {
+      <Btn label="Add it" disabled={!name.trim() || !kind || !group} onPress={async () => {
         try {
-          onDone((await api<{ id: string }>("/exercises", { body: { name, kind } })).id);
+          onDone((await api<{ id: string }>("/exercises", { body: { name, kind, group } })).id);
         } catch (e) {
           setError((e as Error).message);
         }
