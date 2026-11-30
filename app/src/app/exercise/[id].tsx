@@ -7,6 +7,7 @@ import { api, type Detail, type Kind } from "../../lib/api";
 import { clock, dayLabel, kg } from "../../lib/format";
 import { useLog } from "../../lib/log";
 import { useLoad } from "../../lib/useLoad";
+import { NowhereScreen } from "../../components/Escape";
 
 const AXIS: Record<Kind, { title: string; format: (v: number) => string }> = {
   weights: { title: "Heaviest set each session (kg)", format: (v) => kg(Math.round(v * 2) / 2) },
@@ -24,6 +25,8 @@ export default function ExerciseScreen() {
   useEffect(() => {
     if (log.version) reload();
   }, [log.version]);
+  // an exercise that doesn't exist (an old link, a deleted own exercise): nothing to retry, so the way Home
+  if (!data && error?.startsWith("No such")) return <NowhereScreen title="No such exercise" body="It may have been an old link. Your workouts are safe." />;
   if (!data) return <Loading error={error} onRetry={reload} />;
   const { exercise: e, summary } = data;
   const axis = AXIS[e.kind];
