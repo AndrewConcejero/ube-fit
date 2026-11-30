@@ -120,10 +120,12 @@ test("sets are said once: the weight isn't repeated", () => {
 
 test("next target: double progression, small steps (ACSM: +2 to 10% once past the rep range)", () => {
   const w = (weight_kg: number, reps: number) => ({ weight_kg, reps, seconds: null, meters: null });
-  // the screenshot's sets: a warm-up set doesn't count, and the weaker sets come up before the weight does
-  assert.equal(nextTarget("weights", [w(17.5, 10), w(17.5, 10), w(20, 10)]), "Try 20 kg × 11");
-  assert.equal(nextTarget("weights", [w(45, 10), w(45, 9), w(45, 8)]), "Try 45 kg × 10 on every set");
-  assert.equal(nextTarget("weights", [w(45, 10), w(45, 10), w(45, 10)]), "Try 45 kg × 11 on every set");
+  // the screenshots' sets: lighter working sets come up to the top weight, weaker sets come up before the weight does
+  assert.equal(nextTarget("weights", [w(17.5, 10), w(17.5, 10), w(20, 10)]), "Try 20 kg × 10 on all 3 sets");
+  assert.equal(nextTarget("weights", [w(45, 10), w(45, 9), w(45, 8)]), "Try 45 kg × 10 on all 3 sets");
+  assert.equal(nextTarget("weights", [w(45, 10), w(45, 10), w(45, 10)]), "Try 45 kg × 11 on all 3 sets");
+  // a real warm-up (under 80% of the top weight) doesn't count
+  assert.equal(nextTarget("weights", [w(20, 10), w(40, 8), w(40, 8)]), "Try 40 kg × 9 on both sets");
   // every set at the top of 8 to 12: add about 5% (legs 7.5%), in 1.25 kg steps, back to 8 reps
   assert.equal(nextTarget("weights", [w(45, 12), w(45, 12), w(45, 12)]), "Try 47.5 kg × 8");
   assert.equal(nextTarget("weights", [w(17.5, 12)]), "Try 18.75 kg × 8");
@@ -133,7 +135,7 @@ test("next target: double progression, small steps (ACSM: +2 to 10% once past th
     assert.ok(kgNow < 25 || (up >= 0.02 && up <= 0.1), `${kgNow} kg goes up ${Math.round(up * 100)}%`);
   }
   const r = (reps: number) => ({ weight_kg: null, reps, seconds: null, meters: null });
-  assert.equal(nextTarget("reps", [r(20), r(18)]), "Try 20 reps on every set");
+  assert.equal(nextTarget("reps", [r(20), r(18)]), "Try 20 reps on both sets");
   assert.equal(nextTarget("reps", [r(12)]), "Try 13 reps");
   assert.equal(nextTarget("hold", [{ weight_kg: null, reps: null, seconds: 60, meters: null }]), "Try 1:05");
   // runs and swims: a little further at an easy pace, not a faster pace every time
